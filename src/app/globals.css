@@ -1,0 +1,90 @@
+@import "tailwindcss";
+
+:root {
+  --bg: #f6f6f4;
+  --panel: #fafaf8;
+  --sidebar: #f1f1ef;
+  --surface: #ebebe8;
+  --border: #ddddd8;
+  --ink: #141414;
+  --muted: #6e6e6a;
+  --accent: #1a1a1a;
+  --accent-hover: #000000;
+  --on-accent: #fafaf8;
+  --danger-bg: #f3f0ef;
+  --danger-ink: #5c3d3d;
+  --danger-ring: #e2d5d5;
+  --background: var(--bg);
+  --foreground: var(--ink);
+}
+
+html.dark {
+  --bg: #0e0e0e;
+  --panel: #141414;
+  --sidebar: #111111;
+  --surface: #1c1c1c;
+  --border: #2a2a2a;
+  --ink: #f2f2f0;
+  --muted: #8a8a86;
+  --accent: #f2f2f0;
+  --accent-hover: #ffffff;
+  --on-accent: #111111;
+  --danger-bg: #1c1616;
+  --danger-ink: #d4b0b0;
+  --danger-ring: #3a2a2a;
+  --background: var(--bg);
+  --foreground: var(--ink);
+  color-scheme: dark;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --font-sans: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-display), ui-serif, Georgia, serif;
+}
+
+body {
+  background:
+    radial-gradient(900px 480px at 0% 0%, #ecece8 0%, transparent 55%),
+    radial-gradient(700px 420px at 100% 0%, #e8e8e4 0%, transparent 50%),
+    var(--bg);
+  color: var(--ink);
+  font-family: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
+  transition: background-color 0.25s ease, color 0.25s ease;
+}
+
+html.dark body {
+  background:
+    radial-gradient(900px 480px at 0% 0%, #181818 0%, transparent 55%),
+    radial-gradient(700px 420px at 100% 0%, #161616 0%, transparent 50%),
+    var(--bg);
+}
+
+@keyframes fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.animate-fade-up {
+  animation: fade-up 0.45s ease-out both;
+}
+
+.animate-fade-in {
+  animation: fade-in 0.35s ease-out both;
+}
