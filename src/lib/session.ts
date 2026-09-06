@@ -1,38 +1,17 @@
-import { getCookie, setCookie } from "hono/cookie";
-import type { Context, Next } from "hono";
-import { eq } from "drizzle-orm";
-import { getDb } from "@/lib/db";
-import { sessions } from "@/lib/db/schema";
+import { auth } from "@/lib/auth";
+import { headers } from "next/headers";
+import { redirect } from "next/navigation";
 
-export const SESSION_COOKIE = "ai_chat_session";
+export async function getSession() {
+  return auth.api.getSession({
+    headers: await headers(),
+  });
+}
 
-export type AppVariables = {
-  sessionId: string;
-};
-
-export async function sessionMiddleware(c: Context, next: Next) {
-  const db = getDb();
-  let sessionId = getCookie(c, SESSION_COOKIE);
-
-  if (sessionId) {
-    const found = await db.query.sessions.findFirst({
-      where: eq(sessions.id, sessionId),
-    });
-    if (!found) sessionId = undefined;
+export async function requireSession() {
+  const session = await getSession();
+  if (!session) {
+    redirect("/login");
   }
-
-  if (!sessionId) {
-    const [created] = await db.insert(sessions).values({}).returning();
-    sessionId = created.id;
-    setCookie(c, SESSION_COOKIE, sessionId, {
-      httpOnly: true,
-      sameSite: "Lax",
-      path: "/",
-      maxAge: 60 * 60 * 24 * 365,
-      secure: process.env.NODE_ENV === "production",
-    });
-  }
-
-  c.set("sessionId", sessionId);
-  await next();
+  return session;
 }

@@ -39,11 +39,11 @@ export function ThemeToggle() {
       type="button"
       onClick={toggle}
       disabled={!ready}
+      aria-pressed={theme === "dark"}
       aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
-      title={theme === "dark" ? "Light mode" : "Dark mode"}
-      className="rounded-md border border-[var(--border)] px-2 py-1 text-[11px] tracking-wide text-[var(--muted)] transition hover:border-[var(--ink)] hover:text-[var(--ink)] disabled:opacity-40"
+      className="btn min-h-11 min-w-11 border border-[var(--border)] px-2.5 font-mono text-[11px] text-[var(--muted)] hover:border-[var(--ink)] hover:text-[var(--ink)] active:bg-[var(--surface)] disabled:cursor-wait disabled:opacity-40"
     >
-      {theme === "dark" ? "Light" : "Dark"}
+      {ready ? (theme === "dark" ? "Lt" : "Dk") : "—"}
     </button>
   );
 }

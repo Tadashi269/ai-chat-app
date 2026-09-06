@@ -2,14 +2,14 @@ import { Hono } from "hono";
 import { eq, desc, and } from "drizzle-orm";
 import { getDb } from "@/lib/db";
 import { chats, messages } from "@/lib/db/schema";
-import type { AppVariables } from "@/lib/session";
-import { DEFAULT_MODEL } from "@/lib/openrouter";
+import type { AppVariables } from "@/server/auth-middleware";
+import { DEFAULT_MODEL, isModelAllowed } from "@/lib/models";
 import type { UIMessage } from "ai";
 
 export const chatsRoutes = new Hono<{ Variables: AppVariables }>();
 
 chatsRoutes.get("/", async (c) => {
-  const sessionId = c.get("sessionId");
+  const userId = c.get("userId");
   const db = getDb();
 
   const rows = await db
@@ -21,38 +21,71 @@ chatsRoutes.get("/", async (c) => {
       updatedAt: chats.updatedAt,
     })
     .from(chats)
-    .where(eq(chats.sessionId, sessionId))
+    .where(eq(chats.userId, userId))
     .orderBy(desc(chats.updatedAt));
 
   return c.json({ chats: rows });
 });
 
 chatsRoutes.post("/", async (c) => {
-  const sessionId = c.get("sessionId");
+  const userId = c.get("userId");
+  const plan = c.get("plan");
   const body = await c.req.json().catch(() => ({}));
-  const model =
+  const requested =
     typeof body.model === "string" && body.model.length > 0
       ? body.model
-      : DEFAULT_MODEL;
+      : (c.get("defaultModel") || DEFAULT_MODEL);
+
+  if (!isModelAllowed(requested, plan)) {
+    return c.json(
+      { error: "That model is not on your plan. Upgrade to Pro, or pick a Free model." },
+      403,
+    );
+  }
 
   const db = getDb();
   const [chat] = await db
     .insert(chats)
-    .values({ sessionId, model, title: "New chat" })
+    .values({ userId, model: requested, title: "New chat" })
     .returning();
 
   return c.json({ chat }, 201);
 });
 
+chatsRoutes.patch("/:id", async (c) => {
+  const userId = c.get("userId");
+  const plan = c.get("plan");
+  const id = c.req.param("id");
+  const body = await c.req.json().catch(() => ({}));
+  const model = typeof body.model === "string" ? body.model : null;
+  if (!model) return c.json({ error: "Model is required." }, 400);
+  if (!isModelAllowed(model, plan)) {
+    return c.json(
+      { error: "That model is not on your plan. Upgrade to Pro." },
+      403,
+    );
+  }
+
+  const db = getDb();
+  const [chat] = await db
+    .update(chats)
+    .set({ model, updatedAt: new Date() })
+    .where(and(eq(chats.id, id), eq(chats.userId, userId)))
+    .returning();
+
+  if (!chat) return c.json({ error: "Chat not found" }, 404);
+  return c.json({ chat });
+});
+
 chatsRoutes.get("/:id", async (c) => {
-  const sessionId = c.get("sessionId");
+  const userId = c.get("userId");
   const id = c.req.param("id");
   const db = getDb();
 
   const [chat] = await db
     .select()
     .from(chats)
-    .where(and(eq(chats.id, id), eq(chats.sessionId, sessionId)))
+    .where(and(eq(chats.id, id), eq(chats.userId, userId)))
     .limit(1);
 
   if (!chat) return c.json({ error: "Chat not found" }, 404);
@@ -73,13 +106,13 @@ chatsRoutes.get("/:id", async (c) => {
 });
 
 chatsRoutes.delete("/:id", async (c) => {
-  const sessionId = c.get("sessionId");
+  const userId = c.get("userId");
   const id = c.req.param("id");
   const db = getDb();
 
   const deleted = await db
     .delete(chats)
-    .where(and(eq(chats.id, id), eq(chats.sessionId, sessionId)))
+    .where(and(eq(chats.id, id), eq(chats.userId, userId)))
     .returning({ id: chats.id });
 
   if (deleted.length === 0) return c.json({ error: "Chat not found" }, 404);

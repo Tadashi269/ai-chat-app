@@ -1,8 +1,5 @@
 import { createOpenRouter } from "@openrouter/ai-sdk-provider";
 
-export const DEFAULT_MODEL =
-  process.env.OPENROUTER_MODEL ?? "openai/gpt-4o-mini";
-
 export function getOpenRouterApiKey(): string {
   const apiKey = process.env.OPENROUTER_API_KEY?.trim();
 

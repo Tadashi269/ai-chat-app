@@ -1,90 +1,163 @@
 @import "tailwindcss";
 
+/*
+  SUBJECT  A one-person OpenRouter transcript: type, wait for the first token,
+           pick up yesterday's thread. Not a team SaaS.
+  GROUND   Model IDs, cookie session, token stream, Postgres rows, the pause
+           before the first token.
+  PALETTE  Cool-neutral (API / HTTP vernacular). Accent is ink, not a hue.
+           Light: ground #F3F4F6 surface #FFFFFF ink #0C0D0F muted #5C616B
+           rule #C9CED6 accent #0C0D0F
+           Dark: elevated steps, not inverted #0a0a0a.
+  TYPE     IBM Plex Sans for UI (IBM technical corpus). IBM Plex Mono for
+           model IDs and timestamps.
+  SPACE    Intra 6/10/14. Transcript turns 28. Sidebar list 2. Composer 18.
+  SHAPE    Radius 2px. Elevation by tonal step only.
+  MOTION   Three moments: press 90ms, stream caret, pending labels. 90–140ms
+           ease-out. No entrance fades.
+  SIGNATURE  A 2px caret that exists only while tokens are arriving.
+*/
+
 :root {
-  --bg: #f6f6f4;
-  --panel: #fafaf8;
-  --sidebar: #f1f1ef;
-  --surface: #ebebe8;
-  --border: #ddddd8;
-  --ink: #141414;
-  --muted: #6e6e6a;
-  --accent: #1a1a1a;
+  color-scheme: light;
+  --bg: #f3f4f6;
+  --panel: #ffffff;
+  --sidebar: #eceef2;
+  --surface: #e4e6eb;
+  --raised: #ffffff;
+  --border: #c9ced6;
+  --ink: #0c0d0f;
+  --muted: #5c616b;
+  --accent: #0c0d0f;
   --accent-hover: #000000;
-  --on-accent: #fafaf8;
-  --danger-bg: #f3f0ef;
-  --danger-ink: #5c3d3d;
-  --danger-ring: #e2d5d5;
+  --on-accent: #f3f4f6;
+  --danger-bg: #ece6e6;
+  --danger-ink: #6b2e2e;
+  --danger-ring: #d4c4c4;
+  --select: #d7dbe3;
+  --scrollbar: #b4bac4;
   --background: var(--bg);
   --foreground: var(--ink);
+  --radius: 2px;
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  caret-color: var(--ink);
 }
 
 html.dark {
-  --bg: #0e0e0e;
-  --panel: #141414;
-  --sidebar: #111111;
-  --surface: #1c1c1c;
-  --border: #2a2a2a;
-  --ink: #f2f2f0;
-  --muted: #8a8a86;
-  --accent: #f2f2f0;
+  color-scheme: dark;
+  --bg: #16181d;
+  --panel: #1e2128;
+  --sidebar: #1a1c22;
+  --surface: #272b33;
+  --raised: #2f343e;
+  --border: #3a3f48;
+  --ink: #e8eaed;
+  --muted: #8b909a;
+  --accent: #e8eaed;
   --accent-hover: #ffffff;
-  --on-accent: #111111;
-  --danger-bg: #1c1616;
+  --on-accent: #16181d;
+  --danger-bg: #2a2222;
   --danger-ink: #d4b0b0;
-  --danger-ring: #3a2a2a;
+  --danger-ring: #4a3535;
+  --select: #3a3f48;
+  --scrollbar: #4a5060;
   --background: var(--bg);
   --foreground: var(--ink);
-  color-scheme: dark;
+  caret-color: var(--ink);
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --font-sans: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
-  --font-display: var(--font-display), ui-serif, Georgia, serif;
+  --font-mono: var(--font-mono), ui-monospace, monospace;
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar) transparent;
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--scrollbar);
+}
+
+::selection {
+  background: var(--select);
+  color: var(--ink);
+}
+
+:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+a {
+  text-underline-offset: 3px;
+  text-decoration-thickness: 1px;
 }
 
 body {
-  background:
-    radial-gradient(900px 480px at 0% 0%, #ecece8 0%, transparent 55%),
-    radial-gradient(700px 420px at 100% 0%, #e8e8e4 0%, transparent 50%),
-    var(--bg);
+  background: var(--bg);
   color: var(--ink);
   font-family: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
-  transition: background-color 0.25s ease, color 0.25s ease;
 }
 
-html.dark body {
-  background:
-    radial-gradient(900px 480px at 0% 0%, #181818 0%, transparent 55%),
-    radial-gradient(700px 420px at 100% 0%, #161616 0%, transparent 50%),
-    var(--bg);
+.tabular {
+  font-variant-numeric: tabular-nums;
 }
 
-@keyframes fade-up {
-  from {
+.btn {
+  border-radius: var(--radius);
+  transition: background-color 120ms var(--ease-out), color 120ms var(--ease-out),
+    opacity 120ms var(--ease-out), transform 90ms var(--ease-out);
+}
+
+.btn:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
+.btn:disabled:hover {
+  background-color: var(--accent);
+}
+
+.stream-caret {
+  display: inline-block;
+  width: 2px;
+  height: 1em;
+  margin-left: 2px;
+  vertical-align: -0.12em;
+  background: var(--ink);
+  animation: caret-tick 900ms steps(1, end) infinite;
+}
+
+@keyframes caret-tick {
+  50% {
     opacity: 0;
-    transform: translateY(6px);
   }
-  to {
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .btn {
+    transition: none;
+  }
+
+  .btn:active:not(:disabled) {
+    transform: none;
+    opacity: 0.82;
+  }
+
+  .stream-caret {
+    animation: none;
     opacity: 1;
-    transform: translateY(0);
   }
-}
-
-@keyframes fade-in {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
-}
-
-.animate-fade-up {
-  animation: fade-up 0.45s ease-out both;
-}
-
-.animate-fade-in {
-  animation: fade-in 0.35s ease-out both;
 }

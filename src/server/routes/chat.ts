@@ -10,18 +10,25 @@ import {
 } from "ai";
 import { getDb } from "@/lib/db";
 import { chats, messages } from "@/lib/db/schema";
-import type { AppVariables } from "@/lib/session";
-import { DEFAULT_MODEL, getOpenRouter } from "@/lib/openrouter";
+import type { AppVariables } from "@/server/auth-middleware";
+import { DEFAULT_MODEL, isModelAllowed } from "@/lib/models";
+import { getOpenRouter } from "@/lib/openrouter";
+import { consumeMessageCredit } from "@/lib/usage";
 
 export const chatRoutes = new Hono<{ Variables: AppVariables }>();
 
 chatRoutes.post("/", async (c) => {
-  const sessionId = c.get("sessionId");
+  const userId = c.get("userId");
+  const plan = c.get("plan");
   const body = await c.req.json();
 
   const chatId = body.id as string | undefined;
   const incomingMessages = (body.messages ?? []) as UIMessage[];
   const singleMessage = body.message as UIMessage | undefined;
+  const requestedModel =
+    typeof body.model === "string" && body.model.length > 0
+      ? body.model
+      : undefined;
 
   if (!chatId) {
     return c.json({ error: "Chat id is required" }, 400);
@@ -31,11 +38,33 @@ chatRoutes.post("/", async (c) => {
   const [chat] = await db
     .select()
     .from(chats)
-    .where(and(eq(chats.id, chatId), eq(chats.sessionId, sessionId)))
+    .where(and(eq(chats.id, chatId), eq(chats.userId, userId)))
     .limit(1);
 
   if (!chat) {
     return c.json({ error: "Chat not found" }, 404);
+  }
+
+  const modelId = requestedModel || chat.model || DEFAULT_MODEL;
+  if (!isModelAllowed(modelId, plan)) {
+    return c.json(
+      {
+        error:
+          "That model is not on your plan. Upgrade to Pro, or pick a Free model.",
+      },
+      403,
+    );
+  }
+
+  const credit = await consumeMessageCredit(userId, plan);
+  if (!credit.ok) {
+    return c.json(
+      {
+        error: `Free plan is ${credit.limit} messages per day. Upgrade to Pro to keep going.`,
+        code: "quota",
+      },
+      429,
+    );
   }
 
   const existing = await db
@@ -72,26 +101,21 @@ chatRoutes.post("/", async (c) => {
       });
     }
 
+    const updates: { title?: string; model: string; updatedAt: Date } = {
+      model: modelId,
+      updatedAt: new Date(),
+    };
     if (chat.title === "New chat") {
       const textPart = lastUser.parts.find((p) => p.type === "text");
-      const title =
+      updates.title =
         textPart && "text" in textPart
           ? textPart.text.slice(0, 60) || "New chat"
           : "New chat";
-      await db
-        .update(chats)
-        .set({ title, updatedAt: new Date() })
-        .where(eq(chats.id, chatId));
-    } else {
-      await db
-        .update(chats)
-        .set({ updatedAt: new Date() })
-        .where(eq(chats.id, chatId));
     }
+    await db.update(chats).set(updates).where(eq(chats.id, chatId));
   }
 
   const openrouter = getOpenRouter();
-  const modelId = chat.model || DEFAULT_MODEL;
 
   try {
     const result = streamText({
@@ -112,7 +136,7 @@ chatRoutes.post("/", async (c) => {
               error.message.includes("User not found") ||
               error.message.includes("401")
             ) {
-              return "OpenRouter rejected the API key (401). Set a valid OPENROUTER_API_KEY in .env.local from https://openrouter.ai/keys, then restart the dev server.";
+              return "OpenRouter rejected the API key. Check OPENROUTER_API_KEY on the server.";
             }
             return error.message;
           }
@@ -129,7 +153,7 @@ chatRoutes.post("/", async (c) => {
             if (exists) {
               await db
                 .update(messages)
-                .set({ parts: msg.parts })
+                .set({ parts: msg.parts, model: modelId })
                 .where(eq(messages.id, msg.id));
             } else {
               await db.insert(messages).values({
@@ -137,12 +161,13 @@ chatRoutes.post("/", async (c) => {
                 chatId,
                 role: msg.role,
                 parts: msg.parts,
+                model: modelId,
               });
             }
           }
           await db
             .update(chats)
-            .set({ updatedAt: new Date() })
+            .set({ updatedAt: new Date(), model: modelId })
             .where(eq(chats.id, chatId));
         },
       }),

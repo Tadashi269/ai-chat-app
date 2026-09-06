@@ -1,16 +1,15 @@
-import { AppShell } from "@/components/app-shell";
-
 export default function NotFound() {
   return (
-    <AppShell>
-      <div className="animate-fade-up flex h-full flex-col items-center justify-center px-6 text-center">
-        <h1 className="font-[family-name:var(--font-display)] text-3xl text-[var(--ink)]">
-          Chat not found
+    <div className="flex h-full flex-col justify-center px-8">
+      <div className="max-w-[52ch]">
+        <h1 className="text-[28px] font-medium leading-[1.15] text-[var(--ink)]">
+          Thread not found
         </h1>
-        <p className="mt-2 text-[var(--muted)]">
-          This conversation does not exist or belongs to another session.
+        <p className="mt-2.5 text-[15px] leading-7 text-[var(--muted)]">
+          It is missing, or it belongs to another account. Open a thread from
+          the list.
         </p>
       </div>
-    </AppShell>
+    </div>
   );
 }
