@@ -28,6 +28,13 @@ export async function POST() {
   if (!row) {
     return NextResponse.json({ error: "User not found." }, { status: 404 });
   }
+  if (row.plan === "pro") {
+    // Prevents a second, double-billed subscription; changes go through the portal.
+    return NextResponse.json(
+      { error: "You are already on Pro. Use Manage billing to change it." },
+      { status: 409 },
+    );
+  }
 
   let customerId = row.stripeCustomerId;
   if (!customerId) {

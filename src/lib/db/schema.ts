@@ -7,6 +7,7 @@ import {
   index,
   boolean,
   integer,
+  bigint,
   date,
   uniqueIndex,
 } from "drizzle-orm/pg-core";
@@ -121,6 +122,13 @@ export const usageDaily = pgTable(
     uniqueIndex("usage_daily_user_day").on(table.userId, table.day),
   ],
 );
+
+// Fixed-window counters shared by Better Auth and the chat API (src/lib/rate-limit.ts).
+export const rateLimit = pgTable("rate_limit", {
+  key: text("key").primaryKey(),
+  count: integer("count").notNull(),
+  windowStart: bigint("window_start", { mode: "number" }).notNull(),
+});
 
 export type User = typeof user.$inferSelect;
 export type Chat = typeof chats.$inferSelect;

@@ -130,8 +130,9 @@ export default function SettingsPage() {
           <section>
             <h2 className="font-mono text-[12px] text-[var(--muted)]">Billing</h2>
             <p className="mt-1.5 text-[15px] leading-7 text-[var(--muted)]">
-              Pro unlocks the stronger models on the picker. Free is twenty
-              messages a day on the fast models.
+              Pro unlocks the stronger models and raises the daily allowance
+              to 500 messages. Free is twenty messages a day on the fast
+              models.
             </p>
             <div className="mt-3 flex gap-2.5">
               {me.plan !== "pro" && (

@@ -5,7 +5,7 @@ import { getDb } from "@/lib/db";
 import { user } from "@/lib/db/schema";
 import { DEFAULT_MODEL, isModelAllowed } from "@/lib/models";
 import { getUsageCount } from "@/lib/usage";
-import { FREE_DAILY_LIMIT } from "@/lib/models";
+import { dailyLimit } from "@/lib/models";
 import { billingConfigured } from "@/lib/stripe";
 
 export const meRoutes = new Hono<{ Variables: AppVariables }>();
@@ -22,7 +22,7 @@ meRoutes.get("/", async (c) => {
     googleConfigured: Boolean(process.env.GOOGLE_CLIENT_ID),
     usage: {
       used,
-      limit: plan === "pro" ? null : FREE_DAILY_LIMIT,
+      limit: dailyLimit(plan),
     },
   });
 });

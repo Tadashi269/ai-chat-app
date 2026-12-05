@@ -1,5 +1,7 @@
 export const DEFAULT_MODEL = "openai/gpt-4o-mini";
 export const FREE_DAILY_LIMIT = 20;
+// Fair-use ceiling so one Pro account cannot run up an unbounded OpenRouter bill.
+export const PRO_DAILY_LIMIT = 500;
 
 export type Plan = "free" | "pro";
 
@@ -36,6 +38,10 @@ export const MODEL_CATALOG: CatalogModel[] = [
     plan: "pro",
   },
 ];
+
+export function dailyLimit(plan: Plan) {
+  return plan === "pro" ? PRO_DAILY_LIMIT : FREE_DAILY_LIMIT;
+}
 
 export function getCatalogModel(id: string) {
   return MODEL_CATALOG.find((m) => m.id === id);

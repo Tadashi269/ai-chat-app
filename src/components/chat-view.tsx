@@ -11,6 +11,15 @@ type ChatViewProps = {
   model: string;
 };
 
+// Non-2xx responses surface as the raw JSON body; show just its message.
+function errorText(error: Error) {
+  try {
+    const parsed = JSON.parse(error.message);
+    if (typeof parsed?.error === "string") return parsed.error;
+  } catch {}
+  return error.message;
+}
+
 function messageText(message: UIMessage) {
   return message.parts
     .map((part) => (part.type === "text" ? part.text : ""))
@@ -45,11 +54,12 @@ export function ChatView({ chatId, initialMessages, model }: ChatViewProps) {
       new DefaultChatTransport({
         api: "/api/chat",
         credentials: "include",
+        // The server rebuilds history from the database; send only the new turn.
         prepareSendMessagesRequest: ({ id, messages, body }) => ({
           body: {
             ...body,
             id,
-            messages,
+            message: messages[messages.length - 1],
             model: selectedModelRef.current,
           },
         }),
@@ -180,7 +190,7 @@ export function ChatView({ chatId, initialMessages, model }: ChatViewProps) {
               aria-live="assertive"
               className="bg-[var(--danger-bg)] px-3 py-2.5 text-[14px] leading-6 text-[var(--danger-ink)]"
             >
-              {error.message}
+              {errorText(error)}
             </p>
           )}
         </div>
