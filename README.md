@@ -71,6 +71,8 @@ Open [http://localhost:3000](http://localhost:3000), register, and start a threa
 
 ## Optional configuration
 
+**Web search**: set `TAVILY_API_KEY` (free plan: 1,000 searches a month, no card). It adds a "Search the web" button to the message box. Without it the button is hidden.
+
 **Google sign-in** — set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`. Authorized redirect URI:
 
 ```
@@ -114,9 +116,10 @@ The server checks its settings at startup and refuses to run if one is missing, 
 
 1. The browser posts to `POST /api/chat` with the thread id, the new user message only, and the selected model.
 2. Hono checks the session, validates the message (16,000 characters max), the model allow-list, a burst limit of 10 messages a minute, and the daily allowance. The allowance check and increment are a single SQL statement, so parallel requests cannot overshoot it.
-3. The user turn is stored. History (last 40 messages) is read from Postgres, never from the request. `streamText` calls OpenRouter with a 4,096-token output cap.
-4. Tokens stream back with the AI SDK UI protocol. `useChat` renders them.
-5. When the stream ends, the assistant message is saved. Failed calls are not retried, because each try uses the shared free quota. If the model produced no text (provider error, early stop), the message credit is refunded.
+3. If web search is on, one Tavily search runs for the new message (20 a day per user). Its results go to the model with the message, and their links are saved with the reply. If it fails, the credit is refunded and nothing is stored.
+4. The user turn is stored. History (last 40 messages) is read from Postgres, never from the request. `streamText` calls OpenRouter with a 4,096-token output cap.
+5. Tokens stream back with the AI SDK UI protocol. `useChat` renders them.
+6. When the stream ends, the assistant message is saved. Failed calls are not retried, because each try uses the shared free quota. If the model produced no text (provider error, early stop), the message credit is refunded.
 
 Regenerate and edit resend an existing user message id. The thread rewinds to that turn, and the old turns are deleted only once the new reply has text, so a failed retry loses nothing.
 
@@ -166,7 +169,7 @@ Sign-in limits are counted per IP address, read from `X-Forwarded-For`. Vercel s
 2. Set the same env vars as `.env.example` (use your production `BETTER_AUTH_URL` and Google redirect).
 3. Connect a Postgres database to the Production environment only. Each production build runs the migrations first (see `vercel.json`), and stops if they fail.
 4. Deploy. If you use Stripe, point its webhooks at `https://<your-domain>/api/stripe/webhook` and subscribe to `checkout.session.completed`, `customer.subscription.updated` and `customer.subscription.deleted`.
-5. To stay free: use Vercel Hobby (non-commercial use only) and the Neon Free plan, buy no OpenRouter credits, and add no payment card to any of them.
+5. To stay free: use Vercel Hobby (non-commercial use only) and the Neon Free plan, buy no OpenRouter credits, leave Tavily pay-as-you-go off, and add no payment card to any of them.
 6. Turn on point-in-time recovery for the database (Neon and Supabase both offer it), and restore a copy once to check it works.
 7. To see cost per user, sum `input_tokens` and `output_tokens` on `messages`.
 

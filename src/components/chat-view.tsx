@@ -13,6 +13,7 @@ type ChatViewProps = {
   chatId: string;
   initialMessages: UIMessage[];
   model: string;
+  canSearch: boolean;
 };
 
 // Non-2xx responses surface as the raw JSON body; show just its message.
@@ -38,11 +39,32 @@ function messageText(message: UIMessage) {
     .join("");
 }
 
-export function ChatView({ chatId, initialMessages, model }: ChatViewProps) {
+function Sources({ message }: { message: UIMessage }) {
+  const sources = message.parts.filter((part) => part.type === "source-url");
+  if (sources.length === 0) return null;
+  return (
+    <div className="text-[14px] leading-6">
+      <h3 className="font-medium">Sources</h3>
+      <ol className="list-decimal pl-6 text-[var(--muted)]">
+        {sources.map(({ sourceId, url, title }) => (
+          <li key={sourceId}>
+            <a href={url} target="_blank" rel="noopener noreferrer" className="link break-words">
+              {title}
+            </a>{" "}
+            {new URL(url).hostname}
+          </li>
+        ))}
+      </ol>
+    </div>
+  );
+}
+
+export function ChatView({ chatId, initialMessages, model, canSearch }: ChatViewProps) {
   const [input, setInput] = useState("");
   const [selectedModel, setSelectedModel] = useState(model);
   const [catalog, setCatalog] = useState<CatalogModel[]>([]);
   const [usage, setUsage] = useState<{ used: number; limit: number } | null>(null);
+  const [search, setSearch] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const composer = useRef<HTMLTextAreaElement>(null);
@@ -85,15 +107,18 @@ export function ChatView({ chatId, initialMessages, model }: ChatViewProps) {
     : last && !answered
       ? { error: "No reply arrived. This happens when a free model is busy." }
       : null;
-  const options = { body: { model: selectedModel } };
+  const options = { body: { model: selectedModel, search } };
 
   // A thread opened from the home screen arrives with its first message waiting.
   useEffect(() => {
     const key = firstMessageKey(chatId);
-    const text = sessionStorage.getItem(key);
-    if (!text) return;
+    const first = sessionStorage.getItem(key);
+    if (!first) return;
     sessionStorage.removeItem(key);
-    void sendMessage({ text }, { body: { model } });
+    const { text, search } = JSON.parse(first);
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- one-time read of what the home screen left in browser storage
+    setSearch(search);
+    void sendMessage({ text }, { body: { model, search } });
   }, [chatId, model, sendMessage]);
 
   function submit() {
@@ -172,7 +197,10 @@ export function ChatView({ chatId, initialMessages, model }: ChatViewProps) {
                     {messageText(message)}
                   </p>
                 ) : (
-                  <Markdown text={messageText(message)} />
+                  <>
+                    <Markdown text={messageText(message)} />
+                    {!(isLast && busy) && messageText(message).trim() && <Sources message={message} />}
+                  </>
                 )}
                 {isLast && showCaret && <span className="stream-caret" aria-hidden="true" />}
                 {!busy && (
@@ -203,7 +231,7 @@ export function ChatView({ chatId, initialMessages, model }: ChatViewProps) {
 
           {waitingForFirstToken && (
             <p role="status" className="text-[15px] text-[var(--muted)]">
-              Waiting for the first word
+              {search ? "Searching the web" : "Waiting for the first word"}
               <span className="stream-caret" aria-hidden="true" />
             </p>
           )}
@@ -247,6 +275,8 @@ export function ChatView({ chatId, initialMessages, model }: ChatViewProps) {
           onStop={busy ? () => void stop() : undefined}
           onEscape={() => editing && cancelEdit()}
           busy={busy}
+          search={search}
+          onSearchChange={canSearch ? setSearch : undefined}
           note={usage ? `${usage.used} of ${usage.limit} today` : "\u00a0"}
         />
       </div>

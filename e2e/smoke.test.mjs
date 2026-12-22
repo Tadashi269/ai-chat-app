@@ -57,7 +57,26 @@ it("sign up, chat, stop, edit, rename, change email, delete account", async () =
   await button("Regenerate").waitFor();
   assert.equal(await page.locator("article").count(), 2);
 
-  await button("Rename").click();
+  await button("Search the web").click();
+  await say("FAIL_SEARCH");
+  await page.getByText("Web search did not respond").waitFor();
+  await page.goto(app.origin);
+  await button("Search the web").click();
+  await say("What is new in Python?");
+  const source = page.getByRole("listitem").getByRole("link", { name: "Python docs" });
+  await source.waitFor();
+  assert.equal(await button("Search the web").getAttribute("aria-pressed"), "true");
+  await page.reload();
+  assert.equal(await source.getAttribute("href"), "https://docs.python.org/3/");
+  assert.equal(await page.getByRole("link", { name: "Bad link" }).count(), 0);
+  assert.equal(await page.evaluate(() => window.pwned), undefined);
+  await page.setViewportSize({ width: 320, height: 700 });
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await page.setViewportSize({ width: 1280, height: 900 });
+
+  await page.locator("aside a", { hasText: "How do I reverse a list?" }).click();
+  await button("Rename").first().waitFor();
+  await page.locator("aside li", { hasText: "How do I reverse a list?" }).getByRole("button", { name: "Rename" }).click();
   await page.fill("#rename", "My thread");
   await page.keyboard.press("Enter");
   await page.locator("aside a", { hasText: "My thread" }).waitFor();

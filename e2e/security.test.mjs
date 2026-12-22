@@ -320,7 +320,7 @@ describe("browser", () => {
     const dir = ".next/static";
     assert.ok(existsSync(dir));
     const values = Object.values(SECRETS);
-    assert.equal(values.length, 5);
+    assert.equal(values.length, 6);
     for (const file of readdirSync(dir, { recursive: true })) {
       if (!/\.(js|map)$/.test(file)) continue;
       const text = readFileSync(join(dir, file), "utf8");
