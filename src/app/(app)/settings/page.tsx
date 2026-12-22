@@ -88,14 +88,14 @@ export default function SettingsPage() {
   }
 
   return (
-    <div className="mx-auto w-full max-w-[52ch] px-4 py-10 md:px-8">
-      <h1 className="text-[28px] font-medium leading-[1.15] text-[var(--ink)]">
+    <div className="mx-auto w-full max-w-[40rem] px-4 py-10 md:px-8">
+      <h1 className="title">
         Settings
       </h1>
       {error && (
         <p
           role="alert"
-          className="mt-4 bg-[var(--danger-bg)] px-3 py-2.5 text-[14px] text-[var(--danger-ink)]"
+          className="alert mt-4"
         >
           {error}
         </p>
@@ -107,29 +107,38 @@ export default function SettingsPage() {
           </p>
         )
       ) : (
-        <div className="mt-7 flex flex-col gap-7">
+        <div className="mt-8 flex flex-col gap-9">
           {checkoutFlag === "success" && (
             <p className="text-[15px] text-[var(--ink)]">
               Checkout finished. Plan updates after Stripe confirms.
             </p>
           )}
           <section>
-            <h2 className="text-[17px] font-medium text-[var(--ink)]">Plan and usage</h2>
-            <p className="mt-1.5 text-[16px]">{me.email}</p>
-            <p className="tabular mt-1 text-[14px] text-[var(--muted)]">
-              {me.plan === "pro" ? "Pro" : "Free"} plan, {me.usage.used} of{" "}
-              {me.usage.limit} messages used today
-            </p>
+            <h2 className="text-[17px] font-semibold">Plan and usage</h2>
+            <div className="panel mt-3 p-5">
+              <p className="[overflow-wrap:anywhere]">{me.email}</p>
+              <p className="tabular mt-1 text-[14px] text-[var(--muted)]">
+                {me.plan === "pro" ? "Pro" : "Free"} plan, {me.usage.used} of{" "}
+                {me.usage.limit} messages used today
+              </p>
+              <progress
+                aria-label="Messages used today"
+                value={me.usage.used}
+                max={me.usage.limit}
+                className="meter mt-4 block"
+              />
+            </div>
           </section>
+          {models.length > 1 && (
           <section>
-            <h2 className="text-[17px] font-medium text-[var(--ink)]">
+            <h2 className="text-[17px] font-semibold">
               Default model
             </h2>
             <select
               aria-label="Default model"
               value={me.defaultModel}
               onChange={(e) => void saveDefault(e.target.value)}
-              className="mt-2 min-h-11 border border-[var(--border)] bg-[var(--bg)] px-3 font-mono text-[13px]"
+              className="field mt-3"
             >
               {models.map((m) => (
                 <option key={m.id} value={m.id}>
@@ -138,9 +147,10 @@ export default function SettingsPage() {
               ))}
             </select>
           </section>
+          )}
           {me.billingConfigured && (
           <section>
-            <h2 className="text-[17px] font-medium text-[var(--ink)]">Billing</h2>
+            <h2 className="text-[17px] font-semibold">Billing</h2>
             <p className="mt-1.5 text-[15px] leading-7 text-[var(--muted)]">
               Pro raises the daily allowance from 20 messages to 500.
             </p>
@@ -150,7 +160,7 @@ export default function SettingsPage() {
                   type="button"
                   disabled={busy}
                   onClick={() => void checkout()}
-                  className="btn min-h-11 bg-[var(--accent)] px-4 text-[13px] text-[var(--on-accent)] hover:bg-[var(--accent-hover)]"
+                  className="btn btn-primary"
                 >
                   Upgrade to Pro
                 </button>
@@ -160,7 +170,7 @@ export default function SettingsPage() {
                   type="button"
                   disabled={busy}
                   onClick={() => void portal()}
-                  className="btn min-h-11 border border-[var(--border)] px-4 text-[13px] hover:bg-[var(--surface)] active:bg-[var(--border)]"
+                  className="btn btn-plain"
                 >
                   Manage billing
                 </button>

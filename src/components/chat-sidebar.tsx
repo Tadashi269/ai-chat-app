@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { Icon } from "@/components/icon";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { authClient } from "@/lib/auth-client";
 import type { Plan } from "@/lib/models";
@@ -18,11 +19,23 @@ export type ChatListItem = {
 type ChatSidebarProps = {
   email: string;
   plan: Plan;
+  /** Closes the phone menu; the page may not change. */
+  onClose: () => void;
 };
 
 const PAGE = 50;
 
-export function ChatSidebar({ email, plan }: ChatSidebarProps) {
+/** Splits threads, already newest first, by when they were last used. */
+function byAge(chats: ChatListItem[]) {
+  const today = new Date().setHours(0, 0, 0, 0);
+  const age = (chat: ChatListItem) => {
+    const used = Date.parse(chat.updatedAt);
+    return used >= today ? "Today" : used >= today - 6 * 86_400_000 ? "This week" : "Older";
+  };
+  return Object.entries(Object.groupBy(chats, age)) as [string, ChatListItem[]][];
+}
+
+export function ChatSidebar({ email, plan, onClose }: ChatSidebarProps) {
   const router = useRouter();
   const pathname = usePathname();
   const [chats, setChats] = useState<ChatListItem[] | null>(null);
@@ -30,7 +43,6 @@ export function ChatSidebar({ email, plan }: ChatSidebarProps) {
   const [limit, setLimit] = useState(PAGE);
   const [query, setQuery] = useState("");
   const [version, setVersion] = useState(0);
-  const [creating, setCreating] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pendingDelete, setPendingDelete] = useState<string | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
@@ -66,30 +78,10 @@ export function ChatSidebar({ email, plan }: ChatSidebarProps) {
     return () => window.removeEventListener("orbit:chats-changed", refresh);
   }, []);
 
-  async function createChat() {
-    setCreating(true);
-    setError(null);
-    try {
-      const res = await fetch("/api/chats", {
-        method: "POST",
-        credentials: "include",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({}),
-      });
-      if (!res.ok) {
-        const payload = (await res.json().catch(() => null)) as {
-          error?: string;
-        } | null;
-        throw new Error(payload?.error ?? "Could not open a thread.");
-      }
-      const data = await res.json();
-      refresh();
-      router.push(`/chat/${data.chat.id}`);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not open a thread.");
-    } finally {
-      setCreating(false);
-    }
+  function newThread() {
+    onClose();
+    router.push("/");
+    document.getElementById("orbit-message")?.focus();
   }
 
   async function deleteChat(id: string) {
@@ -129,27 +121,22 @@ export function ChatSidebar({ email, plan }: ChatSidebarProps) {
   }
 
   return (
-    <aside className="flex h-full w-full md:w-[15.5rem] shrink-0 flex-col bg-[var(--sidebar)]">
-      <div className="flex items-center justify-between gap-2.5 px-3.5 py-3.5">
-        <Link
-          href="/"
-          className="hidden font-mono text-[15px] font-medium tracking-tight text-[var(--ink)] md:block"
-        >
+    <aside className="flex h-full w-full md:w-[17rem] shrink-0 flex-col bg-[var(--sidebar)]">
+      <div className="flex flex-col gap-3 px-3 pb-3 pt-4">
+        <Link href="/" className="wordmark hidden px-2 md:block">
           Orbit
         </Link>
-        <button
-          type="button"
-          onClick={() => void createChat()}
-          disabled={creating}
-          aria-busy={creating}
-          className="btn min-h-11 bg-[var(--accent)] px-3 text-[14px] text-[var(--on-accent)] hover:bg-[var(--accent-hover)]"
-        >
-          {creating ? "Opening…" : "New thread"}
+        <button type="button" onClick={newThread} className="btn btn-primary">
+          <Icon name="plus" />
+          New thread
         </button>
       </div>
 
       {(query || (chats && chats.length > 0)) && (
-        <div className="px-3.5 pb-2.5">
+        <div className="relative px-3 pb-2">
+          <span className="pointer-events-none absolute left-6 top-0 flex h-10 items-center text-[var(--muted)] pointer-coarse:h-11">
+            <Icon name="search" size={16} />
+          </span>
           <label htmlFor="thread-search" className="sr-only">
             Search threads by title
           </label>
@@ -159,7 +146,7 @@ export function ChatSidebar({ email, plan }: ChatSidebarProps) {
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search titles"
-            className="field min-h-9 w-full px-2.5 text-[14px] pointer-coarse:min-h-11 pointer-coarse:text-[16px]"
+            className="field min-h-10 w-full pl-9 text-[14px] pointer-coarse:min-h-11 pointer-coarse:text-[16px]"
           />
         </div>
       )}
@@ -168,7 +155,7 @@ export function ChatSidebar({ email, plan }: ChatSidebarProps) {
         {error && (
           <p
             role="alert"
-            className="mb-2.5 bg-[var(--danger-bg)] px-2.5 py-2 text-[13px] leading-5 text-[var(--danger-ink)]"
+            className="alert mb-2.5"
           >
             {error}
           </p>
@@ -178,34 +165,36 @@ export function ChatSidebar({ email, plan }: ChatSidebarProps) {
             <div role="status" className="flex flex-col gap-2.5 px-2.5 pt-2.5">
               <span className="sr-only">Loading threads</span>
               {["w-4/5", "w-3/5", "w-2/3"].map((width) => (
-                <span key={width} className={`h-5 ${width} bg-[var(--surface)]`} />
+                <span key={width} className={`h-5 ${width} rounded-md bg-[var(--surface)]`} />
               ))}
             </div>
           )
         ) : chats.length === 0 ? (
-          <div className="px-2.5 py-10">
+          <div className="px-2 py-6">
             <p className="text-[14px] leading-6 text-[var(--muted)]">
               {query ? `No titles match “${query}”.` : "No threads yet."}
             </p>
             <button
               type="button"
-              onClick={() => (query ? setQuery("") : void createChat())}
-              disabled={creating}
-              className="btn mt-2.5 min-h-11 border border-[var(--border)] px-3 text-[14px] text-[var(--ink)] hover:bg-[var(--surface)] active:bg-[var(--border)]"
+              onClick={() => (query ? setQuery("") : newThread())}
+              className="btn btn-plain mt-3"
             >
               {query ? "Clear search" : "Open the first one"}
             </button>
           </div>
         ) : (
           <>
+            {byAge(chats).map(([age, group]) => (
+            <section key={age} aria-labelledby={`threads-${age}`} className="pb-3">
+            <h2 id={`threads-${age}`} className="px-3 pb-1 pt-2 text-[13px] text-[var(--muted)]">{age}</h2>
             <ul className="flex flex-col gap-0.5">
-              {chats.map((chat) => {
+              {group.map((chat) => {
                 const active = pathname === `/chat/${chat.id}`;
                 if (renaming === chat.id) {
                   return (
                     <li key={chat.id}>
                       <form
-                        className="flex flex-col gap-1.5 bg-[var(--surface)] p-2"
+                        className="flex flex-col gap-1.5 rounded-[var(--radius)] bg-[var(--surface)] p-2"
                         onSubmit={(e) => {
                           e.preventDefault();
                           void renameChat(
@@ -228,7 +217,7 @@ export function ChatSidebar({ email, plan }: ChatSidebarProps) {
                           required
                           autoFocus
                           onFocus={(e) => e.currentTarget.select()}
-                          className="field min-h-9 w-full px-2 text-[14px] pointer-coarse:min-h-11 pointer-coarse:text-[16px]"
+                          className="field min-h-10 w-full text-[14px] pointer-coarse:min-h-11 pointer-coarse:text-[16px]"
                         />
                         <div className="flex">
                           <button type="submit" className="btn-quiet">
@@ -247,35 +236,42 @@ export function ChatSidebar({ email, plan }: ChatSidebarProps) {
                   );
                 }
                 return (
-                  <li key={chat.id} className={active ? "bg-[var(--surface)]" : undefined}>
+                  <li
+                    key={chat.id}
+                    className={`flex items-center rounded-[var(--radius)] ${active ? "bg-[var(--surface)]" : ""}`}
+                  >
                     <Link
                       href={`/chat/${chat.id}`}
                       aria-current={active ? "page" : undefined}
                       title={chat.title}
-                      className={`block min-h-11 truncate px-2.5 py-3 text-[14px] leading-5 ${
+                      className={`min-w-0 flex-1 truncate rounded-[var(--radius)] px-3 py-2.5 text-[14px] leading-5 pointer-coarse:py-3 ${
                         active
-                          ? "text-[var(--ink)]"
-                          : "text-[var(--muted)] hover:bg-[var(--surface)] hover:text-[var(--ink)] active:bg-[var(--border)]"
+                          ? "font-medium"
+                          : "text-[var(--ink)] hover:bg-[var(--surface)] active:bg-[var(--border)]"
                       }`}
                     >
                       {chat.title}
                     </Link>
                     {active && (
-                      <div className="flex px-0.5 pb-1.5">
+                      <div className="flex shrink-0 pr-1">
                         <button
                           type="button"
                           onClick={() => setRenaming(chat.id)}
-                          className="btn-quiet"
+                          aria-label="Rename"
+                        title="Rename"
+                        className="btn-quiet"
                         >
-                          Rename
+                          <Icon name="edit" size={16} />
                         </button>
                         <button
                           type="button"
                           onClick={() => void deleteChat(chat.id)}
                           onBlur={() => setPendingDelete(null)}
+                          aria-label={pendingDelete === chat.id ? "Delete for good?" : "Delete"}
+                          title="Delete"
                           className="btn-quiet"
                         >
-                          {pendingDelete === chat.id ? "Delete for good?" : "Delete"}
+                          {pendingDelete === chat.id ? "Delete for good?" : <Icon name="trash" size={16} />}
                         </button>
                       </div>
                     )}
@@ -283,6 +279,8 @@ export function ChatSidebar({ email, plan }: ChatSidebarProps) {
                 );
               })}
             </ul>
+            </section>
+            ))}
             {hasMore && (
               <button
                 type="button"
@@ -296,34 +294,33 @@ export function ChatSidebar({ email, plan }: ChatSidebarProps) {
         )}
       </nav>
 
-      <div className="flex flex-col gap-2 px-3.5 py-3">
-        <div className="min-w-0">
-          <p className="truncate text-[13px] text-[var(--ink)]">
-            {email}
-          </p>
-          <p className="text-[13px] text-[var(--muted)]">{plan === "pro" ? "Pro" : "Free"} plan</p>
-        </div>
-        <div className="flex items-center justify-between gap-2">
-          <Link
-            href="/settings"
-            className={`btn-quiet -ml-2 ${
-              pathname === "/settings"
-                ? "text-[var(--ink)]"
-                : "text-[var(--muted)] hover:text-[var(--ink)]"
-            }`}
-          >
-            Settings
-          </Link>
-          <div className="flex items-center gap-1.5">
-            <ThemeToggle />
-            <button
-              type="button"
-              onClick={() => void signOut()}
-              className="btn min-h-11 border border-[var(--border)] px-2.5 text-[13px] text-[var(--muted)] hover:text-[var(--ink)] active:bg-[var(--surface)]"
-            >
-              Sign out
-            </button>
-          </div>
+      <div className="border-t border-[var(--border)] px-3 py-3">
+        <p title={email} className="truncate px-2 text-[14px]">
+          {email}
+        </p>
+        <div className="flex items-center gap-1">
+        <p className="flex-1 px-2 text-[13px] text-[var(--muted)]">
+          {plan === "pro" ? "Pro" : "Free"} plan
+        </p>
+        <Link
+          href="/settings"
+          aria-label="Settings"
+          title="Settings"
+          aria-current={pathname === "/settings" ? "page" : undefined}
+          className="btn-quiet aria-[current]:bg-[var(--surface)] aria-[current]:text-[var(--ink)]"
+        >
+          <Icon name="settings" />
+        </Link>
+        <ThemeToggle />
+        <button
+          type="button"
+          onClick={() => void signOut()}
+          aria-label="Sign out"
+          title="Sign out"
+          className="btn-quiet"
+        >
+          <Icon name="signOut" />
+        </button>
         </div>
       </div>
     </aside>

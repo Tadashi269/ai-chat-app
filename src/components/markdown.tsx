@@ -4,6 +4,7 @@ import { memo, useRef, useState } from "react";
 import ReactMarkdown, { type Components } from "react-markdown";
 import rehypeHighlight from "rehype-highlight";
 import remarkGfm from "remark-gfm";
+import { Icon } from "@/components/icon";
 
 export function CopyButton({ getText, label }: { getText: () => string; label: string }) {
   const [state, setState] = useState<"idle" | "copied" | "failed">("idle");
@@ -22,6 +23,7 @@ export function CopyButton({ getText, label }: { getText: () => string; label: s
       }}
       className="btn-quiet"
     >
+      <Icon name="copy" size={16} />
       <span aria-live="polite">
         {state === "copied" ? "Copied" : state === "failed" ? "Copy failed" : "Copy"}
       </span>

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { ThemeToggle } from "@/components/theme-toggle";
+import { AuthShell } from "@/components/auth-shell";
 import { authClient } from "@/lib/auth-client";
 
 export default function ForgotPasswordPage() {
@@ -34,55 +34,47 @@ export default function ForgotPasswordPage() {
   }
 
   return (
-    <div className="flex min-h-dvh flex-col bg-[var(--bg)]">
-      <header className="flex items-center justify-between px-6 py-4">
-        <span className="font-mono text-[15px] text-[var(--ink)]">Orbit</span>
-        <ThemeToggle />
-      </header>
-      <main className="flex flex-1 items-center px-6 pb-16">
-        <div className="mx-auto w-full max-w-[24rem]">
-          <h1 className="text-[28px] font-medium text-[var(--ink)]">
-            Forgot password
-          </h1>
-          {sent ? (
-            <p className="mt-2.5 text-[15px] leading-7 text-[var(--muted)]">
-              If that email exists, a reset link is on its way.
+    <AuthShell>
+      <h1 className="title">
+        Forgot password
+      </h1>
+      {sent ? (
+        <p className="mt-2.5 text-[15px] leading-7 text-[var(--muted)]">
+          If that email exists, a reset link is on its way.
+        </p>
+      ) : (
+        <form className="mt-7 flex flex-col gap-3.5" onSubmit={onSubmit}>
+          {error && (
+            <p role="alert" className="alert">
+              {error}
             </p>
-          ) : (
-            <form className="mt-7 flex flex-col gap-3.5" onSubmit={onSubmit}>
-              {error && (
-                <p role="alert" className="bg-[var(--danger-bg)] px-3 py-2.5 text-[14px] text-[var(--danger-ink)]">
-                  {error}
-                </p>
-              )}
-              <label htmlFor="email" className="text-[14px] text-[var(--ink)]">
-                Email
-              </label>
-              <input
-                id="email"
-                type="email"
-                required
-                autoComplete="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                className="min-h-11 border border-[var(--border)] bg-[var(--panel)] px-3 text-[16px]"
-              />
-              <button
-                type="submit"
-                disabled={busy}
-                className="btn min-h-11 bg-[var(--accent)] text-[14px] text-[var(--on-accent)] hover:bg-[var(--accent-hover)] active:bg-black"
-              >
-                {busy ? "Sending…" : "Send reset link"}
-              </button>
-            </form>
           )}
-          <p className="mt-6 text-[14px]">
-            <Link href="/login" className="underline">
-              Back to sign in
-            </Link>
-          </p>
-        </div>
-      </main>
-    </div>
+          <label htmlFor="email" className="text-[14px] text-[var(--ink)]">
+            Email
+          </label>
+          <input
+            id="email"
+            type="email"
+            required
+            autoComplete="email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            className="field"
+          />
+          <button
+            type="submit"
+            disabled={busy}
+            className="btn btn-primary"
+          >
+            {busy ? "Sending…" : "Send reset link"}
+          </button>
+        </form>
+      )}
+      <p className="mt-6 text-[14px]">
+        <Link href="/login" className="link">
+          Back to sign in
+        </Link>
+      </p>
+    </AuthShell>
   );
 }

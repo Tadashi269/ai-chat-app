@@ -74,14 +74,14 @@ export function AuthForm({
   }
 
   return (
-    <div className="mx-auto w-full max-w-[24rem]">
-      <h1 className="text-[28px] font-medium leading-[1.15] text-[var(--ink)]">
+    <div>
+      <h1 className="title">
         {mode === "login" ? "Sign in" : "Create account"}
       </h1>
       <p className="mt-2.5 text-[15px] leading-7 text-[var(--muted)]">
         {mode === "login"
-          ? "Use your email, or Google if it is enabled on this server."
-          : "Email and password, eight characters minimum."}
+          ? "Your threads are where you left them."
+          : "Free to use. Pick a password of eight characters or more."}
       </p>
 
       <form className="mt-7 flex flex-col gap-3.5" onSubmit={onSubmit}>
@@ -89,7 +89,7 @@ export function AuthForm({
           <p
             role="status"
             aria-live="polite"
-            className="bg-[var(--surface)] px-3 py-2.5 text-[14px] text-[var(--ink)]"
+            className="notice"
           >
             {notice}
           </p>
@@ -98,7 +98,7 @@ export function AuthForm({
           <p
             role="alert"
             aria-live="polite"
-            className="bg-[var(--danger-bg)] px-3 py-2.5 text-[14px] text-[var(--danger-ink)]"
+            className="alert"
           >
             {error}
           </p>
@@ -115,7 +115,7 @@ export function AuthForm({
             required
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            className="min-h-11 border border-[var(--border)] bg-[var(--panel)] px-3 text-[16px] text-[var(--ink)]"
+            className="field"
           />
         </div>
         <div className="flex flex-col gap-1.5">
@@ -131,7 +131,7 @@ export function AuthForm({
             minLength={8}
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            className="min-h-11 border border-[var(--border)] bg-[var(--panel)] px-3 text-[16px] text-[var(--ink)]"
+            className="field"
           />
         </div>
         {mode === "register" && (
@@ -148,14 +148,14 @@ export function AuthForm({
               minLength={8}
               value={confirm}
               onChange={(e) => setConfirm(e.target.value)}
-              className="min-h-11 border border-[var(--border)] bg-[var(--panel)] px-3 text-[16px] text-[var(--ink)]"
+              className="field"
             />
           </div>
         )}
         <button
           type="submit"
           disabled={busy}
-          className="btn mt-1.5 min-h-11 bg-[var(--accent)] text-[14px] font-medium text-[var(--on-accent)] hover:bg-[var(--accent-hover)]"
+          className="btn btn-primary mt-1.5"
         >
           {busy ? "Working…" : mode === "login" ? "Sign in" : "Register"}
         </button>
@@ -165,7 +165,7 @@ export function AuthForm({
         <button
           type="button"
           onClick={() => void google()}
-          className="btn mt-2.5 min-h-11 w-full border border-[var(--border)] text-[14px] text-[var(--ink)] hover:bg-[var(--surface)] active:bg-[var(--border)]"
+          className="btn btn-plain mt-2.5 w-full"
         >
           Continue with Google
         </button>
@@ -175,17 +175,17 @@ export function AuthForm({
         {mode === "login" ? (
           <>
             No account?{" "}
-            <Link href="/register" className="text-[var(--ink)] underline">
+            <Link href="/register" className="link">
               Register
             </Link>
-            <Link href="/forgot-password" className="ml-3.5 text-[var(--ink)] underline">
+            <Link href="/forgot-password" className="ml-3.5 link">
               Forgot password
             </Link>
           </>
         ) : (
           <>
             Already have an account?{" "}
-            <Link href="/login" className="text-[var(--ink)] underline">
+            <Link href="/login" className="link">
               Sign in
             </Link>
           </>
@@ -193,11 +193,11 @@ export function AuthForm({
       </p>
       <p className="mt-3.5 text-[14px] leading-6 text-[var(--muted)]">
         {mode === "register" ? "By registering you accept the " : "Read the "}
-        <Link href="/terms" className="text-[var(--ink)] underline">
+        <Link href="/terms" className="link">
           terms
         </Link>{" "}
         and{" "}
-        <Link href="/privacy" className="text-[var(--ink)] underline">
+        <Link href="/privacy" className="link">
           privacy policy
         </Link>
         .
