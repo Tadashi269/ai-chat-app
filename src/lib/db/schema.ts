@@ -22,7 +22,7 @@ export const user = pgTable("user", {
   plan: text("plan").$type<"free" | "pro">().default("free").notNull(),
   stripeCustomerId: text("stripe_customer_id"),
   stripeSubscriptionId: text("stripe_subscription_id"),
-  defaultModel: text("default_model").default("openai/gpt-4o-mini").notNull(),
+  defaultModel: text("default_model").default("openrouter/free").notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
 });
@@ -87,7 +87,7 @@ export const chats = pgTable(
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
     title: text("title").notNull().default("New chat"),
-    model: text("model").notNull().default("openai/gpt-4o-mini"),
+    model: text("model").notNull().default("openrouter/free"),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
   },

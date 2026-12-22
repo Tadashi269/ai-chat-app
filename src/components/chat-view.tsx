@@ -2,7 +2,6 @@
 
 import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport, type UIMessage } from "ai";
-import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { CopyButton, Markdown } from "@/components/markdown";
 import type { CatalogModel } from "@/lib/models";
@@ -201,12 +200,7 @@ export function ChatView({ chatId, initialMessages, model }: ChatViewProps) {
               className="bg-[var(--danger-bg)] px-3 py-2.5 text-[14px] leading-6 text-[var(--danger-ink)]"
             >
               <p>{failure.error}</p>
-              {failure.code === "quota" ? (
-                <Link href="/settings" className="underline">
-                  See plans
-                </Link>
-              ) : (
-                last?.role === "user" && (
+              {failure.code !== "quota" && last?.role === "user" && (
                   <button
                     type="button"
                     onClick={() => void regenerate(options)}
@@ -214,7 +208,6 @@ export function ChatView({ chatId, initialMessages, model }: ChatViewProps) {
                   >
                     Try again
                   </button>
-                )
               )}
             </div>
           )}

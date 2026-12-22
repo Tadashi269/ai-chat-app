@@ -11,22 +11,15 @@ import { chatRoutes } from "@/server/routes/chat";
 import { chatsRoutes } from "@/server/routes/chats";
 import { meRoutes } from "@/server/routes/me";
 
-const TITLE = "A generated title";
 let reply: string | null = "";
 let sent = "";
+let calls = 0;
 
-// Stands in for OpenRouter: a stream for replies, plain JSON for titles.
+// Stands in for OpenRouter: one streamed reply per call.
 const fakeFetch = async (_url: unknown, init?: RequestInit) => {
-  if (JSON.parse(String(init?.body)).stream) sent = String(init?.body);
+  calls++;
+  sent = String(init?.body);
   const base = { id: "x", created: 1, model: "m", provider: "p" };
-  if (!JSON.parse(String(init?.body)).stream) {
-    return Response.json({
-      ...base,
-      object: "chat.completion",
-      choices: [{ index: 0, message: { role: "assistant", content: TITLE }, finish_reason: "stop" }],
-      usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
-    });
-  }
   if (reply === null) return Response.json({ error: { message: "bad", code: 400 } }, { status: 400 });
   const chunk = (delta: object, finish_reason: string | null, extra = {}) =>
     `data: ${JSON.stringify({ ...base, ...extra, object: "chat.completion.chunk", choices: [{ index: 0, delta, finish_reason }] })}\n\n`;
@@ -48,7 +41,7 @@ describe("threads with a stubbed model", { skip: !process.env.DATABASE_URL }, ()
     c.set("userId", userId);
     c.set("userEmail", "t@test.local");
     c.set("plan", "pro");
-    c.set("defaultModel", "openai/gpt-4o-mini");
+    c.set("defaultModel", "openrouter/free");
     await next();
   });
   app.route("/chat", chatRoutes);
@@ -96,11 +89,15 @@ describe("threads with a stubbed model", { skip: !process.env.DATABASE_URL }, ()
     for (const id of [owner, stranger]) await getDb().delete(user).where(eq(user.id, id));
   });
 
-  it("saves the reply and gives the thread a generated title", async () => {
+  it("saves the reply and titles the thread with one call to a free model", async () => {
     reply = "one";
+    calls = 0;
     assert.equal(await say(randomUUID(), "first"), 200);
     assert.deepEqual(await transcript(), ["first", "one"]);
-    assert.equal(await title(), TITLE);
+    assert.equal(await title(), "first");
+    assert.equal(calls, 1);
+    const { model, models } = JSON.parse(sent);
+    assert.deepEqual([model, models], ["openrouter/free", undefined]);
   });
 
   it("editing a turn replaces it and everything after, but only once a reply lands", async () => {

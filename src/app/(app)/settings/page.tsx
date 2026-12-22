@@ -138,18 +138,17 @@ export default function SettingsPage() {
               ))}
             </select>
           </section>
+          {me.billingConfigured && (
           <section>
             <h2 className="text-[17px] font-medium text-[var(--ink)]">Billing</h2>
             <p className="mt-1.5 text-[15px] leading-7 text-[var(--muted)]">
-              Pro adds the stronger models and raises the daily allowance
-              to 500 messages. Free is twenty messages a day on the fast
-              models.
+              Pro raises the daily allowance from 20 messages to 500.
             </p>
             <div className="mt-3 flex gap-2.5">
               {me.plan !== "pro" && (
                 <button
                   type="button"
-                  disabled={busy || !me.billingConfigured}
+                  disabled={busy}
                   onClick={() => void checkout()}
                   className="btn min-h-11 bg-[var(--accent)] px-4 text-[13px] text-[var(--on-accent)] hover:bg-[var(--accent-hover)]"
                 >
@@ -159,7 +158,7 @@ export default function SettingsPage() {
               {me.plan === "pro" && (
                 <button
                   type="button"
-                  disabled={busy || !me.billingConfigured}
+                  disabled={busy}
                   onClick={() => void portal()}
                   className="btn min-h-11 border border-[var(--border)] px-4 text-[13px] hover:bg-[var(--surface)] active:bg-[var(--border)]"
                 >
@@ -167,12 +166,8 @@ export default function SettingsPage() {
                 </button>
               )}
             </div>
-            {!me.billingConfigured && (
-              <p className="mt-2.5 text-[14px] text-[var(--muted)]">
-                Stripe is not configured on this server yet.
-              </p>
-            )}
           </section>
+          )}
           <AccountForms
             email={me.email}
             hasPassword={me.hasPassword}

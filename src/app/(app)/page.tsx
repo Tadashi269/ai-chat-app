@@ -1,3 +1,5 @@
+import { FREE_DAILY_LIMIT } from "@/lib/models";
+
 export default function HomePage() {
   return (
     <div className="flex h-full flex-col justify-center px-8">
@@ -6,9 +8,9 @@ export default function HomePage() {
           Orbit
         </h1>
         <p className="mt-2.5 text-[15px] leading-7 text-[var(--muted)]">
-          Open a thread in the list, or start a new one. Pick a model before
-          you send. Free is twenty messages a day; Pro adds the
-          stronger models and 500 a day.
+          Open a thread in the list, or start a new one. You
+          get {FREE_DAILY_LIMIT} messages a day. Replies come from free AI models that may keep
+          what you write, so leave out anything private.
         </p>
       </div>
     </div>

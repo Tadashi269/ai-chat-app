@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { LegalPage } from "@/components/legal-page";
+import { billingConfigured } from "@/lib/stripe";
 import { FREE_DAILY_LIMIT, PRO_DAILY_LIMIT } from "@/lib/models";
 
 export const metadata: Metadata = { title: "Terms of use, Orbit" };
@@ -21,7 +22,7 @@ export default function TermsPage() {
       </ul>
       <p>We may suspend an account that does these things.</p>
       <h2>Plans</h2>
-      <p>Free allows {FREE_DAILY_LIMIT} messages a day and Pro allows {PRO_DAILY_LIMIT}, counted by UTC day. Pro is a subscription that renews until you cancel it in Settings. Deleting your account cancels it at once.</p>
+      <p>You get {FREE_DAILY_LIMIT} messages a day at no charge, counted by UTC day.{billingConfigured() && ` Pro allows ${PRO_DAILY_LIMIT}. It is a subscription that renews until you cancel it in Settings. Deleting your account cancels it at once.`}</p>
       <h2>Changes and availability</h2>
       <p>Models and features can change, and the service can be interrupted. It is provided as it is, to the extent the law allows.</p>
     </LegalPage>

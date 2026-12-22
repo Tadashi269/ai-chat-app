@@ -20,7 +20,7 @@ describe("POST /chat input checks", { skip: !process.env.DATABASE_URL }, () => {
     c.set("userId", userId);
     c.set("userEmail", "t@test.local");
     c.set("plan", "free");
-    c.set("defaultModel", "openai/gpt-4o-mini");
+    c.set("defaultModel", "openrouter/free");
     await next();
   });
   app.route("/chat", chatRoutes);

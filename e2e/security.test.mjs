@@ -56,7 +56,7 @@ describe("one user cannot reach another's data", () => {
     const mine = app.message(secret);
     await (await alice.request("/api/chat", json("POST", { id: chat, message: mine }))).text();
 
-    for (const [method, body] of [["GET"], ["PATCH", { title: "stolen" }], ["PATCH", { model: "openai/gpt-4o-mini" }], ["DELETE"]]) {
+    for (const [method, body] of [["GET"], ["PATCH", { title: "stolen" }], ["PATCH", { model: "openrouter/free" }], ["DELETE"]]) {
       const res = await mallory.request(`/api/chats/${chat}`, { method, body });
       assert.equal(res.status, 404, method);
       assert.ok(!(await res.text()).includes(secret));
@@ -88,7 +88,7 @@ describe("plan and limits cannot be bypassed", () => {
     const m = await app.member();
     assert.equal(await plan(m), "free");
     await m.request("/api/auth/update-user", json("POST", { plan: "pro", name: "x" }));
-    await m.request("/api/me", json("PATCH", { plan: "pro", defaultModel: "openai/gpt-4o-mini" }));
+    await m.request("/api/me", json("PATCH", { plan: "pro", defaultModel: "openrouter/free" }));
     assert.equal(await plan(m), "free");
 
     const chat = await app.newChat(m);

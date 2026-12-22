@@ -1,8 +1,8 @@
 # Orbit
 
-A streaming AI chat product. You sign in, pick a model, and talk. Replies stream in from [OpenRouter](https://openrouter.ai) and are saved to Postgres under your account.
+A streaming AI chat product. You sign in and talk. Replies stream in from [OpenRouter](https://openrouter.ai) and are saved to Postgres under your account.
 
-The app owns one OpenRouter key. Users do not paste their own keys. Access is gated by plan: Free for fast models and a daily cap, Pro for the rest.
+The app owns one OpenRouter key. Users do not paste their own keys. It runs as a free demo: only models that cost nothing can be called.
 
 ## Features
 
@@ -10,9 +10,9 @@ The app owns one OpenRouter key. Users do not paste their own keys. Access is ga
 - Threads that belong to the signed-in user
 - Streaming replies with a live caret while tokens arrive, rendered as markdown with highlighted code
 - Copy, regenerate, or edit an earlier message and resend from there
-- Generated thread titles, rename, and title search
+- Thread titles from the first message, rename, and title search
 - Account page: change password or email, download your data, delete the account
-- Curated model picker (per thread, changeable before send)
+- Free models only, chosen by OpenRouter
 - Free vs Pro plans, with Stripe Checkout and Customer Portal when Stripe is configured
 - Dark / light theme, persisted in the browser
 
@@ -31,10 +31,12 @@ The app owns one OpenRouter key. Users do not paste their own keys. Access is ga
 
 | Plan | Daily messages | Models |
 | --- | --- | --- |
-| Free | 20 (UTC day) | GPT-4o mini, Gemini Flash |
-| Pro | 500 (fair use) | Free models plus GPT-4o and Claude Sonnet |
+| Free | 20 (UTC day) | `openrouter/free` |
+| Pro (off unless Stripe is set) | 500 (fair use) | The same |
 
-The catalog lives in [`src/lib/models.ts`](src/lib/models.ts). Anything not on that list is rejected by the server.
+The catalog lives in [`src/lib/models.ts`](src/lib/models.ts). Anything not on that list is rejected by the server, and a test fails if a paid model is added.
+
+OpenRouter allows 50 free requests a day for the whole app, shared by all users, on an account that has never bought $10 of credits. Companies offering free models may keep what is sent to them.
 
 ## Local setup
 
@@ -77,7 +79,7 @@ Open [http://localhost:3000](http://localhost:3000), register, and start a threa
 
 **Email (verification and password reset)** — set `RESEND_API_KEY` and `EMAIL_FROM`. With them set, new accounts must verify their email before they can sign in, which stops throwaway sign-ups from farming the Free allowance. Without them, verification is off and the forgot-password screen cannot send mail. Existing unverified users get a fresh link the next time they sign in.
 
-**Pro billing** — set `STRIPE_SECRET_KEY`, `STRIPE_PRO_PRICE_ID`, and `STRIPE_WEBHOOK_SECRET`. Until those exist, Settings shows that billing is not configured. Chat still works on Free.
+**Pro billing** — set `STRIPE_SECRET_KEY`, `STRIPE_PRO_PRICE_ID`, and `STRIPE_WEBHOOK_SECRET`. Until those exist, billing is hidden and everyone is on Free.
 
 Forward Stripe webhooks locally with:
 
@@ -114,7 +116,7 @@ The server checks its settings at startup and refuses to run if one is missing, 
 2. Hono checks the session, validates the message (16,000 characters max), the model allow-list, a burst limit of 10 messages a minute, and the daily allowance. The allowance check and increment are a single SQL statement, so parallel requests cannot overshoot it.
 3. The user turn is stored. History (last 40 messages) is read from Postgres, never from the request. `streamText` calls OpenRouter with a 4,096-token output cap.
 4. Tokens stream back with the AI SDK UI protocol. `useChat` renders them.
-5. When the stream ends, the assistant message is saved. If the model produced no text (provider error, early stop), the message credit is refunded.
+5. When the stream ends, the assistant message is saved. Failed calls are not retried, because each try uses the shared free quota. If the model produced no text (provider error, early stop), the message credit is refunded.
 
 Regenerate and edit resend an existing user message id. The thread rewinds to that turn, and the old turns are deleted only once the new reply has text, so a failed retry loses nothing.
 
@@ -162,11 +164,11 @@ Sign-in limits are counted per IP address, read from `X-Forwarded-For`. Vercel s
 
 1. Import the GitHub repo.
 2. Set the same env vars as `.env.example` (use your production `BETTER_AUTH_URL` and Google redirect).
-3. Run `npm run db:migrate` against the production database.
-4. Deploy, always after migrating. Point Stripe webhooks at `https://<your-domain>/api/stripe/webhook` and subscribe to `checkout.session.completed`, `customer.subscription.updated` and `customer.subscription.deleted`.
-5. In OpenRouter, set a credit limit on the app's key. The in-app limits bound normal use; the key limit is the backstop if something goes wrong.
+3. Connect a Postgres database to the Production environment only. Each production build runs the migrations first (see `vercel.json`), and stops if they fail.
+4. Deploy. If you use Stripe, point its webhooks at `https://<your-domain>/api/stripe/webhook` and subscribe to `checkout.session.completed`, `customer.subscription.updated` and `customer.subscription.deleted`.
+5. To stay free: use Vercel Hobby (non-commercial use only) and the Neon Free plan, buy no OpenRouter credits, and add no payment card to any of them.
 6. Turn on point-in-time recovery for the database (Neon and Supabase both offer it), and restore a copy once to check it works.
-7. To see cost per user, sum `input_tokens` and `output_tokens` on `messages`. Generated titles are not counted.
+7. To see cost per user, sum `input_tokens` and `output_tokens` on `messages`.
 
 **Database created with `db:push` before migrations existed?** `db:migrate` would try to recreate tables. Run `npm run db:push` once to add the new `rate_limit` table, then mark the baseline as applied:
 
