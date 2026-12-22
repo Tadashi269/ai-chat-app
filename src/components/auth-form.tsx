@@ -103,7 +103,7 @@ export function AuthForm({
           </p>
         )}
         <div className="flex flex-col gap-1.5">
-          <label htmlFor="email" className="font-mono text-[12px] text-[var(--muted)]">
+          <label htmlFor="email" className="text-[14px] text-[var(--ink)]">
             Email
           </label>
           <input
@@ -118,7 +118,7 @@ export function AuthForm({
           />
         </div>
         <div className="flex flex-col gap-1.5">
-          <label htmlFor="password" className="font-mono text-[12px] text-[var(--muted)]">
+          <label htmlFor="password" className="text-[14px] text-[var(--ink)]">
             Password
           </label>
           <input
@@ -135,7 +135,7 @@ export function AuthForm({
         </div>
         {mode === "register" && (
           <div className="flex flex-col gap-1.5">
-            <label htmlFor="confirm" className="font-mono text-[12px] text-[var(--muted)]">
+            <label htmlFor="confirm" className="text-[14px] text-[var(--ink)]">
               Confirm password
             </label>
             <input

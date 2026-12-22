@@ -1,8 +1,8 @@
 import { Hono } from "hono";
-import { asc, eq } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
 import type { AppVariables } from "@/server/auth-middleware";
 import { getDb } from "@/lib/db";
-import { chats, messages, user } from "@/lib/db/schema";
+import { account, chats, messages, user } from "@/lib/db/schema";
 import { DEFAULT_MODEL, isModelAllowed } from "@/lib/models";
 import { getUsageCount } from "@/lib/usage";
 import { dailyLimit } from "@/lib/models";
@@ -14,7 +14,14 @@ meRoutes.get("/", async (c) => {
   const userId = c.get("userId");
   const plan = c.get("plan");
   const used = await getUsageCount(userId);
+  const [credential] = await getDb()
+    .select({ id: account.id })
+    .from(account)
+    .where(and(eq(account.userId, userId), eq(account.providerId, "credential")))
+    .limit(1);
   return c.json({
+    hasPassword: Boolean(credential),
+    emailConfigured: Boolean(process.env.RESEND_API_KEY),
     email: c.get("userEmail"),
     plan,
     defaultModel: c.get("defaultModel"),

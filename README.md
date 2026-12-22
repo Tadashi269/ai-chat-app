@@ -8,7 +8,10 @@ The app owns one OpenRouter key. Users do not paste their own keys. Access is ga
 
 - Email/password accounts (Google sign-in if you configure OAuth)
 - Threads that belong to the signed-in user
-- Streaming replies with a live caret while tokens arrive
+- Streaming replies with a live caret while tokens arrive, rendered as markdown with highlighted code
+- Copy, regenerate, or edit an earlier message and resend from there
+- Generated thread titles, rename, and title search
+- Account page: change password or email, download your data, delete the account
 - Curated model picker (per thread, changeable before send)
 - Free vs Pro plans, with Stripe Checkout and Customer Portal when Stripe is configured
 - Dark / light theme, persisted in the browser
@@ -104,6 +107,10 @@ stripe listen --forward-to localhost:3000/api/stripe/webhook
 4. Tokens stream back with the AI SDK UI protocol. `useChat` renders them.
 5. When the stream ends, the assistant message is saved. If the model produced no text (provider error, early stop), the message credit is refunded.
 
+Regenerate and edit resend an existing user message id. The thread rewinds to that turn, and the old turns are deleted only once the new reply has text, so a failed retry loses nothing.
+
+Deleting an account deletes its Stripe customer first, which cancels any subscription. If Stripe refuses, the account is kept.
+
 Rate limits for both the chat API and Better Auth (sign-in, sign-up, reset) live in the `rate_limit` table, so they hold across serverless instances.
 
 ## Project layout
@@ -125,11 +132,12 @@ Better Auth is mounted at `/api/auth/*`. That path wins over the Hono catch-all 
 | Method | Path | Purpose |
 | --- | --- | --- |
 | GET | `/api/health` | Health check (public) |
-| GET, POST | `/api/chats` | List / create threads |
-| GET, PATCH, DELETE | `/api/chats/:id` | Load, change model, delete |
+| GET, POST | `/api/chats` | List (`?q=` title search, `?limit=`) / create threads |
+| GET, PATCH, DELETE | `/api/chats/:id` | Load, rename or change model, delete |
 | POST | `/api/chat` | Stream a reply |
 | GET | `/api/models` | Catalog for the current plan |
 | GET, PATCH | `/api/me` | Account, usage, default model |
+| GET | `/api/me/export` | Every thread and message as JSON |
 | * | `/api/auth/*` | Better Auth |
 | POST | `/api/stripe/checkout` | Start Pro checkout |
 | POST | `/api/stripe/portal` | Stripe customer portal |

@@ -7,7 +7,8 @@ export default function HomePage() {
         </h1>
         <p className="mt-2.5 text-[15px] leading-7 text-[var(--muted)]">
           Open a thread in the list, or start a new one. Pick a model before
-          you send. Free is twenty messages a day; Pro unlocks the rest.
+          you send. Free is twenty messages a day; Pro adds the
+          stronger models and 500 a day.
         </p>
       </div>
     </div>
