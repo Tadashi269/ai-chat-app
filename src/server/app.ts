@@ -1,6 +1,5 @@
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
-import { bodyLimit } from "hono/body-limit";
 import { logError } from "@/lib/log";
 import { sessionMiddleware, type AppVariables } from "@/server/auth-middleware";
 import { chatsRoutes } from "@/server/routes/chats";
@@ -17,10 +16,19 @@ app.onError((err, c) => {
 });
 
 // Comfortably fits a 16,000 character message, even fully escaped.
-app.use("*", bodyLimit({
-    maxSize: 256 * 1024,
-    onError: (c) => c.json({ error: "Request is too large." }, 413),
-  }));
+const MAX_BODY = 256 * 1024;
+
+// Reads only the headers. Hono's bodyLimit re-creates requests that state no
+// length, which fails on Vercel and broke every DELETE there.
+app.use("*", async (c, next) => {
+  if (["GET", "HEAD", "DELETE"].includes(c.req.method)) return next();
+  const length = c.req.header("content-length");
+  if (!length || c.req.header("transfer-encoding")) {
+    return c.json({ error: "Request must state its length." }, 411);
+  }
+  if (Number(length) > MAX_BODY) return c.json({ error: "Request is too large." }, 413);
+  return next();
+});
 
 app.get("/health", (c) => c.json({ ok: true }));
 

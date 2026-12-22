@@ -7,11 +7,12 @@ import { getDb } from "@/lib/db";
 import { chats, messages, user } from "@/lib/db/schema";
 import { getUsageCount } from "@/lib/usage";
 import type { AppVariables } from "@/server/auth-middleware";
-import { chatRoutes } from "@/server/routes/chat";
+import { chatRoutes, MODEL_TIMEOUT } from "@/server/routes/chat";
 import { chatsRoutes } from "@/server/routes/chats";
 import { meRoutes } from "@/server/routes/me";
 
 let reply: string | null = "";
+let silent = false;
 let sent = "";
 let calls = 0;
 
@@ -20,6 +21,11 @@ const fakeFetch = async (_url: unknown, init?: RequestInit) => {
   calls++;
   sent = String(init?.body);
   const base = { id: "x", created: 1, model: "m", provider: "p" };
+  if (silent) {
+    const signal = init?.signal;
+    const body = new ReadableStream({ start: (s) => signal?.addEventListener("abort", () => s.error(signal.reason)) });
+    return new Response(body, { headers: { "Content-Type": "text/event-stream" } });
+  }
   if (reply === null) return Response.json({ error: { message: "bad", code: 400 } }, { status: 400 });
   const chunk = (delta: object, finish_reason: string | null, extra = {}) =>
     `data: ${JSON.stringify({ ...base, ...extra, object: "chat.completion.chunk", choices: [{ index: 0, delta, finish_reason }] })}\n\n`;
@@ -119,6 +125,21 @@ describe("threads with a stubbed model", { skip: !process.env.DATABASE_URL }, ()
 
     await say(first, "edited");
     assert.deepEqual(await transcript(), ["edited", "three"]);
+  });
+
+  it("gives up on a silent model and refunds the message", async () => {
+    const used = await getUsageCount(owner);
+    const { firstChunkMs } = MODEL_TIMEOUT;
+    MODEL_TIMEOUT.firstChunkMs = 50;
+    silent = true;
+    try {
+      await say(randomUUID(), "hello?");
+    } finally {
+      silent = false;
+      MODEL_TIMEOUT.firstChunkMs = firstChunkMs;
+    }
+    assert.deepEqual(await transcript(), ["hello?"]);
+    assert.equal(await getUsageCount(owner), used);
   });
 
   it("caps the history sent to the model and records token use", async () => {

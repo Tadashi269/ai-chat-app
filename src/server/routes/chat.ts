@@ -27,6 +27,9 @@ const HISTORY_LIMIT = 40;
 // Without this, 40 long messages would send ~160k tokens on every request.
 const HISTORY_CHARS = 100_000;
 
+/** Free models can go silent. Ends before Vercel's 60s cut-off, which would skip the refund. */
+export const MODEL_TIMEOUT = { firstChunkMs: 25_000, chunkMs: 15_000, totalMs: 55_000 };
+
 const bodySchema = z.object({
   id: z.string().uuid(),
   model: z.string().min(1).optional(),
@@ -173,6 +176,7 @@ chatRoutes.post("/", async (c) => {
       maxOutputTokens: 4096,
       // Failed tries count against the shared free daily quota too.
       maxRetries: 0,
+      timeout: MODEL_TIMEOUT,
       // The model error is logged once, by the stream's own onError below.
       onError: () => {},
       onEnd: ({ totalUsage }) => {

@@ -186,7 +186,7 @@ export function AccountForms({
             name="confirm-email"
             type="text"
             autoComplete="off"
-            pattern={email.replace(/[.*+?^${}()|[\]\\/-]/g, "\\$&")}
+            pattern={email.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")}
             title="Must match your email exactly"
           />
           {hasPassword && (
