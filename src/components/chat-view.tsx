@@ -77,11 +77,14 @@ export function ChatView({ chatId, initialMessages, model }: ChatViewProps) {
   }, [messages, status]);
 
   const last = messages[messages.length - 1];
-  const waitingForFirstToken =
-    status === "submitted" ||
-    (status === "streaming" && last?.role !== "assistant");
-  const showCaret = status === "streaming" && last?.role === "assistant";
-  const failure = error ? readError(error) : null;
+  const answered = last?.role === "assistant" && messageText(last).trim() !== "";
+  const waitingForFirstToken = status === "submitted" || (status === "streaming" && !answered);
+  const showCaret = status === "streaming" && answered;
+  const failure = error
+    ? readError(error)
+    : last && !answered
+      ? { error: "No reply arrived. This happens when a free model is busy." }
+      : null;
   const options = { body: { model: selectedModel } };
 
   // A thread opened from the home screen arrives with its first message waiting.
@@ -211,7 +214,7 @@ export function ChatView({ chatId, initialMessages, model }: ChatViewProps) {
               className="alert"
             >
               <p>{failure.error}</p>
-              {failure.code !== "quota" && last?.role === "user" && (
+              {failure.code !== "quota" && !answered && (
                 <button
                   type="button"
                   onClick={() => void regenerate(options)}

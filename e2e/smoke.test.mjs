@@ -19,7 +19,7 @@ it("sign up, chat, stop, edit, rename, change email, delete account", async () =
   page.setDefaultTimeout(10_000);
   const problems = [];
   page.on("pageerror", (e) => problems.push(e.message));
-  page.on("console", (m) => /Content Security Policy|Hydration/i.test(m.text()) && problems.push(m.text()));
+  page.on("console", (m) => /Content Security Policy|Hydration|Pattern attribute/i.test(m.text()) && problems.push(m.text()));
   const button = (name) => page.getByRole("button", { name, exact: true });
   const say = async (text) => {
     await page.fill("#orbit-message", text);
@@ -76,6 +76,8 @@ it("sign up, chat, stop, edit, rename, change email, delete account", async () =
 
   await page.goto(`${app.origin}/settings`);
   await page.locator("summary", { hasText: "Delete account" }).click();
+  await page.fill("#confirm-email", "someone-else@e2e.test");
+  assert.equal(await page.locator("#confirm-email").evaluate((el) => el.checkValidity()), false);
   await page.fill("#confirm-email", moved);
   await page.fill("#delete-password", PASSWORD);
   await button("Delete my account").click();
