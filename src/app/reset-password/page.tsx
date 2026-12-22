@@ -2,26 +2,23 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { authClient } from "@/lib/auth-client";
 
 export default function ResetPasswordPage() {
   const router = useRouter();
-  const [token, setToken] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-
-  useEffect(() => {
-    setToken(new URLSearchParams(window.location.search).get("token") ?? "");
-  }, []);
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
     setBusy(true);
     setError(null);
     try {
+      const token = new URLSearchParams(window.location.search).get("token");
+      if (!token) throw new Error("This link is incomplete. Request a new one.");
       const result = await authClient.resetPassword({
         newPassword: password,
         token,
@@ -67,7 +64,7 @@ export default function ResetPasswordPage() {
             />
             <button
               type="submit"
-              disabled={busy || !token}
+              disabled={busy}
               className="btn min-h-11 bg-[var(--accent)] text-[14px] text-[var(--on-accent)] hover:bg-[var(--accent-hover)] active:bg-black"
             >
               {busy ? "Saving…" : "Save password"}

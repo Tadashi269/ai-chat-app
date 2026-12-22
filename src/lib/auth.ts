@@ -34,6 +34,8 @@ export const auth = betterAuth({
   emailAndPassword: {
     enabled: true,
     minPasswordLength: 8,
+    // A reset is often a response to a break-in, so it signs the intruder out too.
+    revokeSessionsOnPasswordReset: true,
     requireEmailVerification: emailEnabled,
     sendResetPassword: emailEnabled
       ? ({ user, url }) =>

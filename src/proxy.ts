@@ -6,6 +6,8 @@ const publicPaths = [
   "/register",
   "/forgot-password",
   "/reset-password",
+  "/terms",
+  "/privacy",
 ];
 
 export function proxy(request: NextRequest) {
@@ -28,10 +30,6 @@ export function proxy(request: NextRequest) {
     const login = new URL("/login", request.url);
     login.searchParams.set("next", pathname);
     return NextResponse.redirect(login);
-  }
-
-  if (session && isPublic) {
-    return NextResponse.redirect(new URL("/", request.url));
   }
 
   return NextResponse.next();

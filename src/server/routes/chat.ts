@@ -8,6 +8,7 @@ import {
   generateText,
   streamText,
   toUIMessageStream,
+  type LanguageModelUsage,
   type UIMessage,
 } from "ai";
 import { getDb } from "@/lib/db";
@@ -16,14 +17,16 @@ import type { AppVariables } from "@/server/auth-middleware";
 import { DEFAULT_MODEL, isModelAllowed } from "@/lib/models";
 import { getOpenRouter } from "@/lib/openrouter";
 import { consumeMessageCredit, refundMessageCredit } from "@/lib/usage";
+import { logError } from "@/lib/log";
 import { consume } from "@/lib/rate-limit";
 
 export const chatRoutes = new Hono<{ Variables: AppVariables }>();
 
 // Caps what one request can cost. ~4 chars per token.
 const MAX_MESSAGE_CHARS = 16_000;
-// shortcut: plain message-count window, upgrade to token-aware trimming if long chats hit model context limits.
 const HISTORY_LIMIT = 40;
+// Without this, 40 long messages would send ~160k tokens on every request.
+const HISTORY_CHARS = 100_000;
 
 const bodySchema = z.object({
   id: z.string().uuid(),
@@ -32,7 +35,11 @@ const bodySchema = z.object({
     id: z.string().min(1).max(100),
     role: z.literal("user"),
     parts: z
-      .array(z.object({ type: z.literal("text"), text: z.string() }))
+      .array(z.object({
+          type: z.literal("text"),
+          // Postgres cannot store NUL.
+          text: z.string().transform((text) => text.replaceAll("\0", "")),
+        }))
       .min(1)
       .max(20),
   }),
@@ -52,7 +59,7 @@ async function generateTitle(userText: string) {
     });
     return text.trim().slice(0, 60) || null;
   } catch (error) {
-    console.error("[chat title]", error);
+    logError("chat title", error);
     return null;
   }
 }
@@ -122,6 +129,8 @@ chatRoutes.post("/", async (c) => {
     );
   }
 
+  // Every failure from here on must give the credit back.
+  try {
   // Regenerate and edit resend a stored turn: the thread is rewound to it.
   const [resent] = await db
     .select({ id: messages.id })
@@ -149,6 +158,9 @@ chatRoutes.post("/", async (c) => {
     )
     .orderBy(desc(messages.createdAt))
     .limit(HISTORY_LIMIT);
+  let budget = HISTORY_CHARS;
+  const tooLong = existing.findIndex((m) => (budget -= JSON.stringify(m.parts).length) < 0);
+  if (tooLong !== -1) existing.length = tooLong;
   existing.reverse();
 
   if (!resent) {
@@ -179,14 +191,19 @@ chatRoutes.post("/", async (c) => {
     })
     .where(eq(chats.id, chatId));
 
-  try {
     // Runs alongside the reply so it adds no wait.
     const titlePromise = needsTitle ? generateTitle(userText) : null;
+    let usage: LanguageModelUsage | undefined;
     const result = streamText({
       model: getOpenRouter().chat(modelId),
       system: "You are a helpful, concise AI assistant.",
       messages: await convertToModelMessages(uiMessages),
       maxOutputTokens: 4096,
+      // The model error is logged once, by the stream's own onError below.
+      onError: () => {},
+      onEnd: ({ totalUsage }) => {
+        usage = totalUsage;
+      },
       abortSignal: c.req.raw.signal,
     });
 
@@ -196,7 +213,7 @@ chatRoutes.post("/", async (c) => {
         originalMessages: uiMessages,
         generateMessageId: generateId,
         onError: (error) => {
-          console.error("[chat stream]", error);
+          logError("chat stream", error);
           return "The model failed to respond. Try again, or pick another model.";
         },
         onEnd: async ({ responseMessage }) => {
@@ -227,6 +244,8 @@ chatRoutes.post("/", async (c) => {
               role: "assistant",
               parts: responseMessage.parts,
               model: modelId,
+              inputTokens: usage?.inputTokens,
+              outputTokens: usage?.outputTokens,
             });
             await tx
               .update(chats)
@@ -245,7 +264,7 @@ chatRoutes.post("/", async (c) => {
       }),
     });
   } catch (error) {
-    console.error("[chat]", error);
+    logError("chat", error);
     await refundMessageCredit(userId);
     return c.json({ error: "Could not start the reply. Try again." }, 500);
   }

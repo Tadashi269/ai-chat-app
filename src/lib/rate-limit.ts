@@ -19,6 +19,10 @@ export async function consume(
       window_start = case when rate_limit.window_start <= ${now - windowMs} then ${now} else rate_limit.window_start end
     returning count, window_start
   `);
+  // Keys hold IP addresses, so old ones are cleared as traffic comes in.
+  if (Math.random() < 0.01) {
+    await getDb().execute(sql`delete from rate_limit where window_start < ${now - 86_400_000}`);
+  }
   const row = rows[0];
   if (row.count <= rule.max) return { allowed: true, retryAfter: null };
   const retryMs = Number(row.window_start) + windowMs - now;

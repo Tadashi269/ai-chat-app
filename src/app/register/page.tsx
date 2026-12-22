@@ -1,8 +1,12 @@
+import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { AuthForm } from "@/components/auth-form";
+import { getSession } from "@/lib/session";
 import { ThemeToggle } from "@/components/theme-toggle";
 
-export default function RegisterPage() {
+export default async function RegisterPage() {
+  // Checked here, not in proxy.ts: a revoked cookie there would redirect forever.
+  if (await getSession()) redirect("/");
   const googleEnabled = Boolean(process.env.GOOGLE_CLIENT_ID);
   return (
     <div className="flex min-h-dvh flex-col bg-[var(--bg)]">

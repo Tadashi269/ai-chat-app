@@ -1,37 +1,27 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useSyncExternalStore } from "react";
 
 const STORAGE_KEY = "orbit-theme";
 
-type Theme = "light" | "dark";
-
-function applyTheme(theme: Theme) {
-  document.documentElement.classList.toggle("dark", theme === "dark");
+function subscribe(onChange: () => void) {
+  window.addEventListener("orbit:theme", onChange);
+  return () => window.removeEventListener("orbit:theme", onChange);
 }
 
 export function ThemeToggle() {
-  const [theme, setTheme] = useState<Theme>("light");
-  const [ready, setReady] = useState(false);
-
-  useEffect(() => {
-    const stored = localStorage.getItem(STORAGE_KEY) as Theme | null;
-    const initial =
-      stored === "light" || stored === "dark"
-        ? stored
-        : document.documentElement.classList.contains("dark")
-          ? "dark"
-          : "light";
-    setTheme(initial);
-    applyTheme(initial);
-    setReady(true);
-  }, []);
+  // The class on <html> is the source of truth; the inline script in layout.tsx sets it first.
+  const dark = useSyncExternalStore(
+    subscribe,
+    () => document.documentElement.classList.contains("dark"),
+    () => null,
+  );
+  const ready = dark !== null;
 
   function toggle() {
-    const next: Theme = theme === "dark" ? "light" : "dark";
-    setTheme(next);
-    applyTheme(next);
-    localStorage.setItem(STORAGE_KEY, next);
+    document.documentElement.classList.toggle("dark", !dark);
+    localStorage.setItem(STORAGE_KEY, dark ? "light" : "dark");
+    window.dispatchEvent(new Event("orbit:theme"));
   }
 
   return (
@@ -39,11 +29,11 @@ export function ThemeToggle() {
       type="button"
       onClick={toggle}
       disabled={!ready}
-      aria-pressed={theme === "dark"}
-      aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
+      aria-pressed={dark ?? false}
+      aria-label={dark ? "Switch to light mode" : "Switch to dark mode"}
       className="btn min-h-11 min-w-11 border border-[var(--border)] px-2.5 text-[13px] text-[var(--muted)] hover:border-[var(--ink)] hover:text-[var(--ink)] active:bg-[var(--surface)] disabled:cursor-wait disabled:opacity-40"
     >
-      {ready ? (theme === "dark" ? "Light" : "Dark") : "—"}
+      {ready ? (dark ? "Light" : "Dark") : "—"}
     </button>
   );
 }

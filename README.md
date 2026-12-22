@@ -85,6 +85,12 @@ Forward Stripe webhooks locally with:
 stripe listen --forward-to localhost:3000/api/stripe/webhook
 ```
 
+**Error monitoring**: set `SENTRY_DSN`. Server errors are reported without messages, cookies or IP addresses. Browser errors are not reported.
+
+**Contact address**: set `SUPPORT_EMAIL` to show it on `/terms` and `/privacy`. Both pages are plain-language drafts that describe what the code does. Have a lawyer review them, and add your legal name, before you take payments.
+
+The server checks its settings at startup and refuses to run if one is missing, malformed or half-configured (for example Stripe without its webhook secret).
+
 ## Scripts
 
 | Command | What it does |
@@ -98,6 +104,9 @@ stripe listen --forward-to localhost:3000/api/stripe/webhook
 | `npm test` | Vitest. Database tests run when `DATABASE_URL` is set |
 | `npm run db:studio` | Drizzle Studio |
 | `npm run lint` | ESLint |
+| `npm run typecheck` | Route types, then TypeScript |
+| `npm run build:e2e` | Production build with the fake settings in `e2e/test.env` |
+| `npm run test:e2e` | Browser and security tests against that build. Model and email are faked. Set `CHROMIUM_PATH` or run `npx playwright install chromium` |
 
 ## How a message is handled
 
@@ -127,6 +136,12 @@ src/
 
 Better Auth is mounted at `/api/auth/*`. That path wins over the Hono catch-all at `/api/[[...route]]`. Do not fold auth into Hono without updating that split.
 
+## Security
+
+`e2e/security.test.mjs` attacks a running production build: cross-account access, forged plans and Stripe events, limits under parallel requests, session theft, password guessing, cross-site requests, malformed input, script injection and open redirects. CI runs it on every pull request, and checks dependencies for known holes weekly. If you add an endpoint, add it to the sign-in and cross-account tests.
+
+Sign-in limits are counted per IP address, read from `X-Forwarded-For`. Vercel sets that header itself. On any other host, make sure your proxy overwrites it, or attackers can fake it.
+
 ## API (signed-in unless noted)
 
 | Method | Path | Purpose |
@@ -148,8 +163,10 @@ Better Auth is mounted at `/api/auth/*`. That path wins over the Hono catch-all 
 1. Import the GitHub repo.
 2. Set the same env vars as `.env.example` (use your production `BETTER_AUTH_URL` and Google redirect).
 3. Run `npm run db:migrate` against the production database.
-4. Deploy. Point Stripe webhooks at `https://<your-domain>/api/stripe/webhook` and subscribe to `checkout.session.completed`, `customer.subscription.updated` and `customer.subscription.deleted`.
+4. Deploy, always after migrating. Point Stripe webhooks at `https://<your-domain>/api/stripe/webhook` and subscribe to `checkout.session.completed`, `customer.subscription.updated` and `customer.subscription.deleted`.
 5. In OpenRouter, set a credit limit on the app's key. The in-app limits bound normal use; the key limit is the backstop if something goes wrong.
+6. Turn on point-in-time recovery for the database (Neon and Supabase both offer it), and restore a copy once to check it works.
+7. To see cost per user, sum `input_tokens` and `output_tokens` on `messages`. Generated titles are not counted.
 
 **Database created with `db:push` before migrations existed?** `db:migrate` would try to recreate tables. Run `npm run db:push` once to add the new `rate_limit` table, then mark the baseline as applied:
 
