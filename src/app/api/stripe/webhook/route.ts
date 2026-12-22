@@ -3,7 +3,7 @@ import { eq } from "drizzle-orm";
 import type Stripe from "stripe";
 import { getDb } from "@/lib/db";
 import { user } from "@/lib/db/schema";
-import { getStripe } from "@/lib/stripe";
+import { getStripe, planForSubscription } from "@/lib/stripe";
 
 export const runtime = "nodejs";
 
@@ -65,15 +65,12 @@ export async function POST(req: Request) {
       typeof sub.customer === "string" ? sub.customer : sub.customer.id;
     const db = getDb();
     const [row] = await db
-      .select({ id: user.id })
+      .select({ id: user.id, subscriptionId: user.stripeSubscriptionId })
       .from(user)
       .where(eq(user.stripeCustomerId, customerId))
       .limit(1);
-    if (row) {
-      const active =
-        sub.status === "active" || sub.status === "trialing";
-      await setPlan(row.id, active ? "pro" : "free", sub.id);
-    }
+    const plan = planForSubscription(row?.subscriptionId ?? null, sub.id, sub.status, event.type);
+    if (row && plan) await setPlan(row.id, plan, sub.id);
   }
 
   return NextResponse.json({ received: true });

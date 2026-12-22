@@ -9,9 +9,7 @@ const app = new Hono<{ Variables: AppVariables }>().basePath("/api");
 
 app.onError((err, c) => {
   console.error("[api]", err);
-  const message =
-    err instanceof Error ? err.message : "Unexpected server error";
-  return c.json({ error: message }, 500);
+  return c.json({ error: "Something went wrong. Try again." }, 500);
 });
 
 app.get("/health", (c) => c.json({ ok: true }));

@@ -1,9 +1,11 @@
 import { Hono } from "hono";
-import { and, eq } from "drizzle-orm";
+import { and, desc, eq, gt, lt, sql } from "drizzle-orm";
+import { z } from "zod";
 import {
   convertToModelMessages,
   createUIMessageStreamResponse,
   generateId,
+  generateText,
   streamText,
   toUIMessageStream,
   type UIMessage,
@@ -13,25 +15,66 @@ import { chats, messages } from "@/lib/db/schema";
 import type { AppVariables } from "@/server/auth-middleware";
 import { DEFAULT_MODEL, isModelAllowed } from "@/lib/models";
 import { getOpenRouter } from "@/lib/openrouter";
-import { consumeMessageCredit } from "@/lib/usage";
+import { consumeMessageCredit, refundMessageCredit } from "@/lib/usage";
+import { consume } from "@/lib/rate-limit";
 
 export const chatRoutes = new Hono<{ Variables: AppVariables }>();
+
+// Caps what one request can cost. ~4 chars per token.
+const MAX_MESSAGE_CHARS = 16_000;
+// shortcut: plain message-count window, upgrade to token-aware trimming if long chats hit model context limits.
+const HISTORY_LIMIT = 40;
+
+const bodySchema = z.object({
+  id: z.string().uuid(),
+  model: z.string().min(1).optional(),
+  message: z.object({
+    id: z.string().min(1).max(100),
+    role: z.literal("user"),
+    parts: z
+      .array(z.object({ type: z.literal("text"), text: z.string() }))
+      .min(1)
+      .max(20),
+  }),
+});
+
+/** Short thread title from the cheap model, or null if that fails. */
+async function generateTitle(userText: string) {
+  try {
+    const { text } = await generateText({
+      model: getOpenRouter().chat(DEFAULT_MODEL),
+      system:
+        "Write a title of at most six words for a chat that opens with the user's message. Reply with the title only, no quotes. Do not answer the message.",
+      prompt: userText.slice(0, 1000),
+      maxOutputTokens: 24,
+      maxRetries: 0,
+      abortSignal: AbortSignal.timeout(8000),
+    });
+    return text.trim().slice(0, 60) || null;
+  } catch (error) {
+    console.error("[chat title]", error);
+    return null;
+  }
+}
 
 chatRoutes.post("/", async (c) => {
   const userId = c.get("userId");
   const plan = c.get("plan");
-  const body = await c.req.json();
-
-  const chatId = body.id as string | undefined;
-  const incomingMessages = (body.messages ?? []) as UIMessage[];
-  const singleMessage = body.message as UIMessage | undefined;
-  const requestedModel =
-    typeof body.model === "string" && body.model.length > 0
-      ? body.model
-      : undefined;
-
-  if (!chatId) {
-    return c.json({ error: "Chat id is required" }, 400);
+  const parsed = bodySchema.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) {
+    return c.json({ error: "Invalid chat request." }, 400);
+  }
+  const { id: chatId, model: requestedModel } = parsed.data;
+  const userMessage: UIMessage = parsed.data.message;
+  const userText = parsed.data.message.parts.map((p) => p.text).join("");
+  if (!userText.trim()) {
+    return c.json({ error: "Message is empty." }, 400);
+  }
+  if (userText.length > MAX_MESSAGE_CHARS) {
+    return c.json(
+      { error: `Message is too long (max ${MAX_MESSAGE_CHARS.toLocaleString()} characters).` },
+      413,
+    );
   }
 
   const db = getDb();
@@ -56,72 +99,95 @@ chatRoutes.post("/", async (c) => {
     );
   }
 
+  const burst = await consume(`chat:${userId}`, { window: 60, max: 10 });
+  if (!burst.allowed) {
+    c.header("Retry-After", String(burst.retryAfter));
+    return c.json(
+      { error: `Too many messages. Try again in ${burst.retryAfter}s.`, code: "rate" },
+      429,
+    );
+  }
+
   const credit = await consumeMessageCredit(userId, plan);
   if (!credit.ok) {
     return c.json(
       {
-        error: `Free plan is ${credit.limit} messages per day. Upgrade to Pro to keep going.`,
+        error:
+          plan === "pro"
+            ? `You reached the fair-use limit of ${credit.limit} messages today. It resets at midnight UTC.`
+            : `Free plan is ${credit.limit} messages per day. Upgrade to Pro to keep going.`,
         code: "quota",
       },
       429,
     );
   }
 
+  // Regenerate and edit resend a stored turn: the thread is rewound to it.
+  const [resent] = await db
+    .select({ id: messages.id })
+    .from(messages)
+    .where(
+      and(
+        eq(messages.id, userMessage.id),
+        eq(messages.chatId, chatId),
+        eq(messages.role, "user"),
+      ),
+    )
+    .limit(1);
+  // Compared in SQL because a JS Date drops the microseconds.
+  const resentAt = sql`(select created_at from messages where id = ${userMessage.id})`;
+
+  // History always comes from the database; the client only sends the new turn.
   const existing = await db
     .select()
     .from(messages)
-    .where(eq(messages.chatId, chatId))
-    .orderBy(messages.createdAt);
+    .where(
+      and(
+        eq(messages.chatId, chatId),
+        resent ? lt(messages.createdAt, resentAt) : undefined,
+      ),
+    )
+    .orderBy(desc(messages.createdAt))
+    .limit(HISTORY_LIMIT);
+  existing.reverse();
 
-  const previousMessages: UIMessage[] = existing.map((m) => ({
-    id: m.id,
-    role: m.role,
-    parts: m.parts,
-  }));
-
-  const uiMessages: UIMessage[] = singleMessage
-    ? [...previousMessages, singleMessage]
-    : incomingMessages.length > 0
-      ? incomingMessages
-      : previousMessages;
-
-  if (uiMessages.length === 0) {
-    return c.json({ error: "No messages provided" }, 400);
+  if (!resent) {
+    const inserted = await db
+      .insert(messages)
+      .values({ id: userMessage.id, chatId, role: "user", parts: userMessage.parts })
+      .onConflictDoNothing()
+      .returning({ id: messages.id });
+    if (inserted.length === 0) {
+      await refundMessageCredit(userId);
+      return c.json({ error: "Message id already in use." }, 409);
+    }
   }
 
-  const lastUser = [...uiMessages].reverse().find((m) => m.role === "user");
-  if (lastUser) {
-    const alreadyStored = existing.some((m) => m.id === lastUser.id);
-    if (!alreadyStored) {
-      await db.insert(messages).values({
-        id: lastUser.id,
-        chatId,
-        role: lastUser.role,
-        parts: lastUser.parts,
-      });
-    }
+  const uiMessages: UIMessage[] = [
+    ...existing.map((m) => ({ id: m.id, role: m.role, parts: m.parts })),
+    userMessage,
+  ];
 
-    const updates: { title?: string; model: string; updatedAt: Date } = {
+  const draftTitle = userText.trim().slice(0, 60);
+  const needsTitle = chat.title === "New chat";
+  await db
+    .update(chats)
+    .set({
       model: modelId,
       updatedAt: new Date(),
-    };
-    if (chat.title === "New chat") {
-      const textPart = lastUser.parts.find((p) => p.type === "text");
-      updates.title =
-        textPart && "text" in textPart
-          ? textPart.text.slice(0, 60) || "New chat"
-          : "New chat";
-    }
-    await db.update(chats).set(updates).where(eq(chats.id, chatId));
-  }
-
-  const openrouter = getOpenRouter();
+      ...(needsTitle && { title: draftTitle }),
+    })
+    .where(eq(chats.id, chatId));
 
   try {
+    // Runs alongside the reply so it adds no wait.
+    const titlePromise = needsTitle ? generateTitle(userText) : null;
     const result = streamText({
-      model: openrouter.chat(modelId),
+      model: getOpenRouter().chat(modelId),
       system: "You are a helpful, concise AI assistant.",
       messages: await convertToModelMessages(uiMessages),
+      maxOutputTokens: 4096,
+      abortSignal: c.req.raw.signal,
     });
 
     return createUIMessageStreamResponse({
@@ -131,51 +197,56 @@ chatRoutes.post("/", async (c) => {
         generateMessageId: generateId,
         onError: (error) => {
           console.error("[chat stream]", error);
-          if (error instanceof Error) {
-            if (
-              error.message.includes("User not found") ||
-              error.message.includes("401")
-            ) {
-              return "OpenRouter rejected the API key. Check OPENROUTER_API_KEY on the server.";
-            }
-            return error.message;
-          }
-          return "An error occurred while generating a response.";
+          return "The model failed to respond. Try again, or pick another model.";
         },
-        onEnd: async ({ messages: finalMessages }) => {
-          const assistantMessages = finalMessages.filter(
-            (m) => m.role === "assistant",
+        onEnd: async ({ responseMessage }) => {
+          const hasText = responseMessage.parts.some(
+            (p) => p.type === "text" && p.text.trim().length > 0,
           );
-          for (const msg of assistantMessages) {
-            const exists = await db.query.messages.findFirst({
-              where: eq(messages.id, msg.id),
-            });
-            if (exists) {
-              await db
-                .update(messages)
-                .set({ parts: msg.parts, model: modelId })
-                .where(eq(messages.id, msg.id));
-            } else {
-              await db.insert(messages).values({
-                id: msg.id,
-                chatId,
-                role: msg.role,
-                parts: msg.parts,
-                model: modelId,
-              });
-            }
+          if (!hasText) {
+            // Nothing usable came back, so the user should not pay for it.
+            await refundMessageCredit(userId);
+            return;
           }
-          await db
-            .update(chats)
-            .set({ updatedAt: new Date(), model: modelId })
-            .where(eq(chats.id, chatId));
+          await db.transaction(async (tx) => {
+            if (resent) {
+              // Old turns go only now, so a failed retry never loses them.
+              await tx
+                .delete(messages)
+                .where(
+                  and(eq(messages.chatId, chatId), gt(messages.createdAt, resentAt)),
+                );
+              await tx
+                .update(messages)
+                .set({ parts: userMessage.parts })
+                .where(eq(messages.id, userMessage.id));
+            }
+            await tx.insert(messages).values({
+              id: responseMessage.id,
+              chatId,
+              role: "assistant",
+              parts: responseMessage.parts,
+              model: modelId,
+            });
+            await tx
+              .update(chats)
+              .set({ updatedAt: new Date() })
+              .where(eq(chats.id, chatId));
+          });
+          const title = await titlePromise;
+          if (title) {
+            // Matching on the draft keeps a rename made while streaming.
+            await db
+              .update(chats)
+              .set({ title })
+              .where(and(eq(chats.id, chatId), eq(chats.title, draftTitle)));
+          }
         },
       }),
     });
   } catch (error) {
     console.error("[chat]", error);
-    const message =
-      error instanceof Error ? error.message : "Failed to start chat stream";
-    return c.json({ error: message }, 500);
+    await refundMessageCredit(userId);
+    return c.json({ error: "Could not start the reply. Try again." }, 500);
   }
 });

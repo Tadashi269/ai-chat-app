@@ -55,7 +55,7 @@ export default function ForgotPasswordPage() {
                   {error}
                 </p>
               )}
-              <label htmlFor="email" className="font-mono text-[12px] text-[var(--muted)]">
+              <label htmlFor="email" className="text-[14px] text-[var(--ink)]">
                 Email
               </label>
               <input

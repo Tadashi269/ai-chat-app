@@ -2,7 +2,7 @@ import { Hono } from "hono";
 import type { AppVariables } from "@/server/auth-middleware";
 import { modelsForPlan } from "@/lib/models";
 import { getUsageCount } from "@/lib/usage";
-import { FREE_DAILY_LIMIT } from "@/lib/models";
+import { dailyLimit } from "@/lib/models";
 
 export const modelsRoutes = new Hono<{ Variables: AppVariables }>();
 
@@ -15,7 +15,7 @@ modelsRoutes.get("/", async (c) => {
     catalogHint: plan === "free" ? "Upgrade to Pro for stronger models." : null,
     usage: {
       used,
-      limit: plan === "pro" ? null : FREE_DAILY_LIMIT,
+      limit: dailyLimit(plan),
     },
   });
 });

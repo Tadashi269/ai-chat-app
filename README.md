@@ -8,7 +8,10 @@ The app owns one OpenRouter key. Users do not paste their own keys. Access is ga
 
 - Email/password accounts (Google sign-in if you configure OAuth)
 - Threads that belong to the signed-in user
-- Streaming replies with a live caret while tokens arrive
+- Streaming replies with a live caret while tokens arrive, rendered as markdown with highlighted code
+- Copy, regenerate, or edit an earlier message and resend from there
+- Generated thread titles, rename, and title search
+- Account page: change password or email, download your data, delete the account
 - Curated model picker (per thread, changeable before send)
 - Free vs Pro plans, with Stripe Checkout and Customer Portal when Stripe is configured
 - Dark / light theme, persisted in the browser
@@ -29,7 +32,7 @@ The app owns one OpenRouter key. Users do not paste their own keys. Access is ga
 | Plan | Daily messages | Models |
 | --- | --- | --- |
 | Free | 20 (UTC day) | GPT-4o mini, Gemini Flash |
-| Pro | No cap | Free models plus GPT-4o and Claude Sonnet |
+| Pro | 500 (fair use) | Free models plus GPT-4o and Claude Sonnet |
 
 The catalog lives in [`src/lib/models.ts`](src/lib/models.ts). Anything not on that list is rejected by the server.
 
@@ -56,13 +59,13 @@ Then:
 
 ```bash
 npm install
-npm run db:push
+npm run db:migrate
 npm run dev
 ```
 
 Open [http://localhost:3000](http://localhost:3000), register, and start a thread.
 
-`drizzle-kit` reads `.env.local`. If `db:push` cannot find `DATABASE_URL`, the URL is missing or still a placeholder.
+`drizzle-kit` reads `.env.local`. If `db:migrate` cannot find `DATABASE_URL`, the URL is missing or still a placeholder.
 
 ## Optional configuration
 
@@ -72,7 +75,7 @@ Open [http://localhost:3000](http://localhost:3000), register, and start a threa
 {BETTER_AUTH_URL}/api/auth/callback/google
 ```
 
-**Password reset** — set `RESEND_API_KEY` and `EMAIL_FROM`. Without them, the forgot-password screen cannot send mail.
+**Email (verification and password reset)** — set `RESEND_API_KEY` and `EMAIL_FROM`. With them set, new accounts must verify their email before they can sign in, which stops throwaway sign-ups from farming the Free allowance. Without them, verification is off and the forgot-password screen cannot send mail. Existing unverified users get a fresh link the next time they sign in.
 
 **Pro billing** — set `STRIPE_SECRET_KEY`, `STRIPE_PRO_PRICE_ID`, and `STRIPE_WEBHOOK_SECRET`. Until those exist, Settings shows that billing is not configured. Chat still works on Free.
 
@@ -89,17 +92,26 @@ stripe listen --forward-to localhost:3000/api/stripe/webhook
 | `npm run dev` | Dev server |
 | `npm run build` | Production build |
 | `npm run start` | Run the production build |
-| `npm run db:push` | Apply the Drizzle schema to Postgres |
+| `npm run db:generate` | Write a migration after you change `src/lib/db/schema.ts` |
+| `npm run db:migrate` | Apply pending migrations from `drizzle/` |
+| `npm run db:push` | Sync the schema without a migration (throwaway local DBs only) |
+| `npm test` | Vitest. Database tests run when `DATABASE_URL` is set |
 | `npm run db:studio` | Drizzle Studio |
 | `npm run lint` | ESLint |
 
 ## How a message is handled
 
-1. The browser posts to `POST /api/chat` with the thread id, messages, and selected model.
-2. Hono checks the Better Auth session, plan, model allow-list, and Free quota.
-3. The user turn is stored. `streamText` calls OpenRouter.
+1. The browser posts to `POST /api/chat` with the thread id, the new user message only, and the selected model.
+2. Hono checks the session, validates the message (16,000 characters max), the model allow-list, a burst limit of 10 messages a minute, and the daily allowance. The allowance check and increment are a single SQL statement, so parallel requests cannot overshoot it.
+3. The user turn is stored. History (last 40 messages) is read from Postgres, never from the request. `streamText` calls OpenRouter with a 4,096-token output cap.
 4. Tokens stream back with the AI SDK UI protocol. `useChat` renders them.
-5. When the stream ends, the assistant message (and the model used) is saved.
+5. When the stream ends, the assistant message is saved. If the model produced no text (provider error, early stop), the message credit is refunded.
+
+Regenerate and edit resend an existing user message id. The thread rewinds to that turn, and the old turns are deleted only once the new reply has text, so a failed retry loses nothing.
+
+Deleting an account deletes its Stripe customer first, which cancels any subscription. If Stripe refuses, the account is kept.
+
+Rate limits for both the chat API and Better Auth (sign-in, sign-up, reset) live in the `rate_limit` table, so they hold across serverless instances.
 
 ## Project layout
 
@@ -120,11 +132,12 @@ Better Auth is mounted at `/api/auth/*`. That path wins over the Hono catch-all 
 | Method | Path | Purpose |
 | --- | --- | --- |
 | GET | `/api/health` | Health check (public) |
-| GET, POST | `/api/chats` | List / create threads |
-| GET, PATCH, DELETE | `/api/chats/:id` | Load, change model, delete |
+| GET, POST | `/api/chats` | List (`?q=` title search, `?limit=`) / create threads |
+| GET, PATCH, DELETE | `/api/chats/:id` | Load, rename or change model, delete |
 | POST | `/api/chat` | Stream a reply |
 | GET | `/api/models` | Catalog for the current plan |
 | GET, PATCH | `/api/me` | Account, usage, default model |
+| GET | `/api/me/export` | Every thread and message as JSON |
 | * | `/api/auth/*` | Better Auth |
 | POST | `/api/stripe/checkout` | Start Pro checkout |
 | POST | `/api/stripe/portal` | Stripe customer portal |
@@ -134,8 +147,19 @@ Better Auth is mounted at `/api/auth/*`. That path wins over the Hono catch-all 
 
 1. Import the GitHub repo.
 2. Set the same env vars as `.env.example` (use your production `BETTER_AUTH_URL` and Google redirect).
-3. Run `npm run db:push` against the production database.
-4. Deploy. Point Stripe webhooks at `https://<your-domain>/api/stripe/webhook`.
+3. Run `npm run db:migrate` against the production database.
+4. Deploy. Point Stripe webhooks at `https://<your-domain>/api/stripe/webhook` and subscribe to `checkout.session.completed`, `customer.subscription.updated` and `customer.subscription.deleted`.
+5. In OpenRouter, set a credit limit on the app's key. The in-app limits bound normal use; the key limit is the backstop if something goes wrong.
+
+**Database created with `db:push` before migrations existed?** `db:migrate` would try to recreate tables. Run `npm run db:push` once to add the new `rate_limit` table, then mark the baseline as applied:
+
+```sql
+create schema if not exists drizzle;
+create table if not exists drizzle.__drizzle_migrations (id serial primary key, hash text not null, created_at bigint);
+insert into drizzle.__drizzle_migrations (hash, created_at) values ('<sha256 of drizzle/0000_init.sql>', <"when" from drizzle/meta/_journal.json>);
+```
+
+After that, use `db:migrate` for every schema change.
 
 ## License
 

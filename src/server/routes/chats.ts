@@ -1,5 +1,5 @@
 import { Hono } from "hono";
-import { eq, desc, and } from "drizzle-orm";
+import { eq, desc, and, sql } from "drizzle-orm";
 import { getDb } from "@/lib/db";
 import { chats, messages } from "@/lib/db/schema";
 import type { AppVariables } from "@/server/auth-middleware";
@@ -10,6 +10,9 @@ export const chatsRoutes = new Hono<{ Variables: AppVariables }>();
 
 chatsRoutes.get("/", async (c) => {
   const userId = c.get("userId");
+  const q = c.req.query("q")?.trim().toLowerCase();
+  // shortcut: "show more" re-reads a longer list (500 max), switch to a cursor if people outgrow it.
+  const limit = Math.min(Math.max(Number(c.req.query("limit")) || 50, 1), 500);
   const db = getDb();
 
   const rows = await db
@@ -21,10 +24,16 @@ chatsRoutes.get("/", async (c) => {
       updatedAt: chats.updatedAt,
     })
     .from(chats)
-    .where(eq(chats.userId, userId))
-    .orderBy(desc(chats.updatedAt));
+    .where(
+      and(
+        eq(chats.userId, userId),
+        q ? sql`position(${q} in lower(${chats.title})) > 0` : undefined,
+      ),
+    )
+    .orderBy(desc(chats.updatedAt))
+    .limit(limit + 1);
 
-  return c.json({ chats: rows });
+  return c.json({ chats: rows.slice(0, limit), hasMore: rows.length > limit });
 });
 
 chatsRoutes.post("/", async (c) => {
@@ -58,8 +67,9 @@ chatsRoutes.patch("/:id", async (c) => {
   const id = c.req.param("id");
   const body = await c.req.json().catch(() => ({}));
   const model = typeof body.model === "string" ? body.model : null;
-  if (!model) return c.json({ error: "Model is required." }, 400);
-  if (!isModelAllowed(model, plan)) {
+  const title = typeof body.title === "string" ? body.title.trim().slice(0, 60) : null;
+  if (!model && !title) return c.json({ error: "Model or title is required." }, 400);
+  if (model && !isModelAllowed(model, plan)) {
     return c.json(
       { error: "That model is not on your plan. Upgrade to Pro." },
       403,
@@ -69,7 +79,7 @@ chatsRoutes.patch("/:id", async (c) => {
   const db = getDb();
   const [chat] = await db
     .update(chats)
-    .set({ model, updatedAt: new Date() })
+    .set({ ...(model && { model }), ...(title && { title }), updatedAt: new Date() })
     .where(and(eq(chats.id, id), eq(chats.userId, userId)))
     .returning();
 

@@ -52,7 +52,7 @@ export default function ResetPasswordPage() {
                 {error}
               </p>
             )}
-            <label htmlFor="password" className="font-mono text-[12px] text-[var(--muted)]">
+            <label htmlFor="password" className="text-[14px] text-[var(--ink)]">
               Password
             </label>
             <input

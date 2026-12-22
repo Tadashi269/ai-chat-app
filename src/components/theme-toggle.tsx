@@ -41,9 +41,9 @@ export function ThemeToggle() {
       disabled={!ready}
       aria-pressed={theme === "dark"}
       aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
-      className="btn min-h-11 min-w-11 border border-[var(--border)] px-2.5 font-mono text-[11px] text-[var(--muted)] hover:border-[var(--ink)] hover:text-[var(--ink)] active:bg-[var(--surface)] disabled:cursor-wait disabled:opacity-40"
+      className="btn min-h-11 min-w-11 border border-[var(--border)] px-2.5 text-[13px] text-[var(--muted)] hover:border-[var(--ink)] hover:text-[var(--ink)] active:bg-[var(--surface)] disabled:cursor-wait disabled:opacity-40"
     >
-      {ready ? (theme === "dark" ? "Lt" : "Dk") : "—"}
+      {ready ? (theme === "dark" ? "Light" : "Dark") : "—"}
     </button>
   );
 }

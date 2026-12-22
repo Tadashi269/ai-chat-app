@@ -21,11 +21,13 @@ export function AuthForm({
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
+    setNotice(null);
     if (mode === "register" && password !== confirm) {
       setError("Passwords do not match.");
       return;
@@ -41,8 +43,14 @@ export function AuthForm({
           email,
           password,
           name: email.split("@")[0] ?? "user",
+          callbackURL: next.startsWith("/") ? next : "/",
         });
         if (result.error) throw new Error(result.error.message);
+        // No session token means the server requires email verification first.
+        if (!result.data?.token) {
+          setNotice(`Check ${email} for a link to verify your address, then sign in.`);
+          return;
+        }
       } else {
         const result = await authClient.signIn.email({ email, password });
         if (result.error) throw new Error(result.error.message);
@@ -76,6 +84,15 @@ export function AuthForm({
       </p>
 
       <form className="mt-7 flex flex-col gap-3.5" onSubmit={onSubmit}>
+        {notice && (
+          <p
+            role="status"
+            aria-live="polite"
+            className="bg-[var(--surface)] px-3 py-2.5 text-[14px] text-[var(--ink)]"
+          >
+            {notice}
+          </p>
+        )}
         {error && (
           <p
             role="alert"
@@ -86,7 +103,7 @@ export function AuthForm({
           </p>
         )}
         <div className="flex flex-col gap-1.5">
-          <label htmlFor="email" className="font-mono text-[12px] text-[var(--muted)]">
+          <label htmlFor="email" className="text-[14px] text-[var(--ink)]">
             Email
           </label>
           <input
@@ -101,7 +118,7 @@ export function AuthForm({
           />
         </div>
         <div className="flex flex-col gap-1.5">
-          <label htmlFor="password" className="font-mono text-[12px] text-[var(--muted)]">
+          <label htmlFor="password" className="text-[14px] text-[var(--ink)]">
             Password
           </label>
           <input
@@ -118,7 +135,7 @@ export function AuthForm({
         </div>
         {mode === "register" && (
           <div className="flex flex-col gap-1.5">
-            <label htmlFor="confirm" className="font-mono text-[12px] text-[var(--muted)]">
+            <label htmlFor="confirm" className="text-[14px] text-[var(--ink)]">
               Confirm password
             </label>
             <input
