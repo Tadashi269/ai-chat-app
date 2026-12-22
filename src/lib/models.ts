@@ -1,4 +1,4 @@
-export const DEFAULT_MODEL = "openai/gpt-4o-mini";
+export const DEFAULT_MODEL = "openrouter/free";
 export const FREE_DAILY_LIMIT = 20;
 // Fair-use ceiling so one Pro account cannot run up an unbounded OpenRouter bill.
 export const PRO_DAILY_LIMIT = 500;
@@ -12,30 +12,13 @@ export type CatalogModel = {
   plan: Plan;
 };
 
+// Free demo: every id must be openrouter/free or end in :free, so no message can be billed.
 export const MODEL_CATALOG: CatalogModel[] = [
   {
-    id: "openai/gpt-4o-mini",
-    label: "GPT-4o mini",
-    hint: "Fast",
+    id: DEFAULT_MODEL,
+    label: "Free models",
+    hint: "",
     plan: "free",
-  },
-  {
-    id: "google/gemini-2.0-flash",
-    label: "Gemini Flash",
-    hint: "Fast",
-    plan: "free",
-  },
-  {
-    id: "openai/gpt-4o",
-    label: "GPT-4o",
-    hint: "Strong",
-    plan: "pro",
-  },
-  {
-    id: "anthropic/claude-sonnet-4",
-    label: "Claude Sonnet",
-    hint: "Strong",
-    plan: "pro",
   },
 ];
 

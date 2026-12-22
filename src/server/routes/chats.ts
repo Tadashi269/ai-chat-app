@@ -53,7 +53,7 @@ chatsRoutes.post("/", async (c) => {
 
   if (!isModelAllowed(requested, plan)) {
     return c.json(
-      { error: "That model is not on your plan. Upgrade to Pro, or pick a Free model." },
+      { error: "That model is not available on your plan." },
       403,
     );
   }
@@ -77,7 +77,7 @@ chatsRoutes.patch("/:id", async (c) => {
   if (!model && !title) return c.json({ error: "Model or title is required." }, 400);
   if (model && !isModelAllowed(model, plan)) {
     return c.json(
-      { error: "That model is not on your plan. Upgrade to Pro." },
+      { error: "That model is not available on your plan." },
       403,
     );
   }

@@ -23,14 +23,6 @@ globalThis.fetch = async (input, init) => {
   const body = JSON.parse(init.body);
   const base = { id: "x", created: 1, model: body.model, provider: "stub" };
   const usage = { prompt_tokens: 11, completion_tokens: 7, total_tokens: 18 };
-  if (!body.stream) {
-    return Response.json({
-      ...base,
-      object: "chat.completion",
-      choices: [{ index: 0, message: { role: "assistant", content: "Reversing a list" }, finish_reason: "stop" }],
-      usage,
-    });
-  }
   const last = JSON.stringify(body.messages.at(-1));
   if (last.includes("FAIL_MODEL")) {
     return Response.json({ error: { message: "upstream-internal-detail", code: 400 } }, { status: 400 });

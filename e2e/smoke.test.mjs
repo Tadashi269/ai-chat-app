@@ -39,7 +39,7 @@ it("sign up, chat, stop, edit, rename, change email, delete account", async () =
   await say("How do I reverse a list?");
   await page.locator(".hljs-keyword").first().waitFor();
   await page.getByText("1 of 20 today").waitFor();
-  await page.locator("aside a", { hasText: "Reversing a list" }).waitFor();
+  await page.locator("aside a", { hasText: "How do I reverse a list?" }).waitFor();
 
   await say("slow please");
   await page.getByText("word5 ").waitFor();

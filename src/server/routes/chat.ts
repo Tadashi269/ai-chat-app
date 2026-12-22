@@ -5,7 +5,6 @@ import {
   convertToModelMessages,
   createUIMessageStreamResponse,
   generateId,
-  generateText,
   streamText,
   toUIMessageStream,
   type LanguageModelUsage,
@@ -45,25 +44,6 @@ const bodySchema = z.object({
   }),
 });
 
-/** Short thread title from the cheap model, or null if that fails. */
-async function generateTitle(userText: string) {
-  try {
-    const { text } = await generateText({
-      model: getOpenRouter().chat(DEFAULT_MODEL),
-      system:
-        "Write a title of at most six words for a chat that opens with the user's message. Reply with the title only, no quotes. Do not answer the message.",
-      prompt: userText.slice(0, 1000),
-      maxOutputTokens: 24,
-      maxRetries: 0,
-      abortSignal: AbortSignal.timeout(8000),
-    });
-    return text.trim().slice(0, 60) || null;
-  } catch (error) {
-    logError("chat title", error);
-    return null;
-  }
-}
-
 chatRoutes.post("/", async (c) => {
   const userId = c.get("userId");
   const plan = c.get("plan");
@@ -99,8 +79,7 @@ chatRoutes.post("/", async (c) => {
   if (!isModelAllowed(modelId, plan)) {
     return c.json(
       {
-        error:
-          "That model is not on your plan. Upgrade to Pro, or pick a Free model.",
+        error: "That model is not available on your plan.",
       },
       403,
     );
@@ -119,10 +98,7 @@ chatRoutes.post("/", async (c) => {
   if (!credit.ok) {
     return c.json(
       {
-        error:
-          plan === "pro"
-            ? `You reached the fair-use limit of ${credit.limit} messages today. It resets at midnight UTC.`
-            : `Free plan is ${credit.limit} messages per day. Upgrade to Pro to keep going.`,
+        error: `You reached your limit of ${credit.limit} messages today. It resets at midnight UTC.`,
         code: "quota",
       },
       429,
@@ -180,25 +156,23 @@ chatRoutes.post("/", async (c) => {
     userMessage,
   ];
 
-  const draftTitle = userText.trim().slice(0, 60);
-  const needsTitle = chat.title === "New chat";
   await db
     .update(chats)
     .set({
       model: modelId,
       updatedAt: new Date(),
-      ...(needsTitle && { title: draftTitle }),
+      ...(chat.title === "New chat" && { title: userText.trim().slice(0, 60) }),
     })
     .where(eq(chats.id, chatId));
 
-    // Runs alongside the reply so it adds no wait.
-    const titlePromise = needsTitle ? generateTitle(userText) : null;
     let usage: LanguageModelUsage | undefined;
     const result = streamText({
       model: getOpenRouter().chat(modelId),
       system: "You are a helpful, concise AI assistant.",
       messages: await convertToModelMessages(uiMessages),
       maxOutputTokens: 4096,
+      // Failed tries count against the shared free daily quota too.
+      maxRetries: 0,
       // The model error is logged once, by the stream's own onError below.
       onError: () => {},
       onEnd: ({ totalUsage }) => {
@@ -214,7 +188,7 @@ chatRoutes.post("/", async (c) => {
         generateMessageId: generateId,
         onError: (error) => {
           logError("chat stream", error);
-          return "The model failed to respond. Try again, or pick another model.";
+          return "The free models did not respond. They are busy or out of messages for today. Try again later.";
         },
         onEnd: async ({ responseMessage }) => {
           const hasText = responseMessage.parts.some(
@@ -252,14 +226,6 @@ chatRoutes.post("/", async (c) => {
               .set({ updatedAt: new Date() })
               .where(eq(chats.id, chatId));
           });
-          const title = await titlePromise;
-          if (title) {
-            // Matching on the draft keeps a rename made while streaming.
-            await db
-              .update(chats)
-              .set({ title })
-              .where(and(eq(chats.id, chatId), eq(chats.title, draftTitle)));
-          }
         },
       }),
     });

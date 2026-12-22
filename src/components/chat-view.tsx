@@ -2,9 +2,11 @@
 
 import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport, type UIMessage } from "ai";
-import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
+import { Composer } from "@/components/composer";
+import { Icon } from "@/components/icon";
 import { CopyButton, Markdown } from "@/components/markdown";
+import { firstMessageKey } from "@/components/new-thread";
 import type { CatalogModel } from "@/lib/models";
 
 type ChatViewProps = {
@@ -44,6 +46,8 @@ export function ChatView({ chatId, initialMessages, model }: ChatViewProps) {
   const [editing, setEditing] = useState<string | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const composer = useRef<HTMLTextAreaElement>(null);
+  // Off while the reader has scrolled up, so new words do not pull them down.
+  const pinned = useRef(true);
 
   const { messages, sendMessage, regenerate, status, stop, error } = useChat({
     id: chatId,
@@ -68,7 +72,7 @@ export function ChatView({ chatId, initialMessages, model }: ChatViewProps) {
 
   useEffect(() => {
     const node = scroller.current;
-    if (!node) return;
+    if (!node || !pinned.current) return;
     node.scrollTop = node.scrollHeight;
   }, [messages, status]);
 
@@ -80,8 +84,18 @@ export function ChatView({ chatId, initialMessages, model }: ChatViewProps) {
   const failure = error ? readError(error) : null;
   const options = { body: { model: selectedModel } };
 
+  // A thread opened from the home screen arrives with its first message waiting.
+  useEffect(() => {
+    const key = firstMessageKey(chatId);
+    const text = sessionStorage.getItem(key);
+    if (!text) return;
+    sessionStorage.removeItem(key);
+    void sendMessage({ text }, { body: { model } });
+  }, [chatId, model, sendMessage]);
+
   function submit() {
     if (!input.trim() || busy) return;
+    pinned.current = true;
     void sendMessage({ text: input, messageId: editing ?? undefined }, options);
     setInput("");
     setEditing(null);
@@ -109,55 +123,49 @@ export function ChatView({ chatId, initialMessages, model }: ChatViewProps) {
 
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col">
-      <header className="flex items-center justify-between gap-4 px-4 py-2.5 md:px-6">
-        <label className="flex min-w-0 items-center gap-2">
-          <span className="sr-only">Model</span>
+      {catalog.length > 1 && (
+        <header className="px-4 py-2.5 md:px-6">
           <select
+            aria-label="Model"
             value={selectedModel}
             onChange={(e) => void onModelChange(e.target.value)}
             disabled={busy}
-            className="min-h-9 max-w-full pointer-coarse:min-h-11 border border-[var(--border)] bg-[var(--bg)] px-2 py-1.5 font-mono text-[12px] text-[var(--ink)] disabled:cursor-not-allowed disabled:opacity-50"
+            className="field max-w-full text-[14px]"
           >
-            {(catalog.length > 0
-              ? catalog
-              : [{ id: selectedModel, label: selectedModel, hint: "", plan: "free" as const }]
-            ).map((item) => (
+            {catalog.map((item) => (
               <option key={item.id} value={item.id}>
                 {item.label}
                 {item.hint ? ` (${item.hint.toLowerCase()})` : ""}
               </option>
             ))}
           </select>
-        </label>
-        {usage && (
-          <p className="tabular shrink-0 text-[13px] text-[var(--muted)]">
-            {usage.used} of {usage.limit} today
-          </p>
-        )}
-      </header>
+        </header>
+      )}
 
-      <div ref={scroller} className="flex-1 overflow-y-auto px-4 py-7 md:px-6">
-        {messages.length === 0 && (
-          <div className="mx-auto max-w-[65ch] pt-16">
-            <h1 className="text-[28px] font-medium leading-[1.15] tracking-[-0.02em] text-[var(--ink)]">
-              New thread
-            </h1>
-            <p className="mt-2.5 max-w-[52ch] text-[15px] leading-7 text-[var(--muted)]">
-              Pick a model, then type below. Replies are saved to this thread.
-            </p>
-          </div>
+      <div
+        ref={scroller}
+        onScroll={({ currentTarget: el }) => {
+          pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+        }}
+        className="flex-1 overflow-y-auto px-4 py-8 md:px-8"
+      >
+        {messages.length === 0 && !busy && !failure && (
+          <h1 className="title mx-auto max-w-[44rem] pt-16">What do you want to ask?</h1>
         )}
 
-        <div className="mx-auto flex max-w-[65ch] flex-col gap-7">
+        <div className="mx-auto flex max-w-[44rem] flex-col gap-8">
           {messages.map((message, index) => {
             const isLast = index === messages.length - 1;
             return (
-              <article key={message.id} className="flex min-w-0 flex-col gap-1.5">
-                <h2 className="text-[13px] font-normal text-[var(--muted)]">
+              <article
+                key={message.id}
+                className={`flex min-w-0 flex-col gap-1.5 ${message.role === "user" ? "items-end" : ""}`}
+              >
+                <h2 className="sr-only">
                   {message.role === "user" ? "You" : "Model"}
                 </h2>
                 {message.role === "user" ? (
-                  <p className="whitespace-pre-wrap text-[16px] leading-7 text-[var(--ink)] [overflow-wrap:anywhere]">
+                  <p className="bubble text-[16px] leading-7">
                     {messageText(message)}
                   </p>
                 ) : (
@@ -165,10 +173,11 @@ export function ChatView({ chatId, initialMessages, model }: ChatViewProps) {
                 )}
                 {isLast && showCaret && <span className="stream-caret" aria-hidden="true" />}
                 {!busy && (
-                  <div className="-ml-2 flex">
+                  <div className={`flex ${message.role === "user" ? "" : "-ml-2"}`}>
                     <CopyButton getText={() => messageText(message)} label="Copy message" />
                     {message.role === "user" ? (
                       <button type="button" onClick={() => startEdit(message)} className="btn-quiet">
+                        <Icon name="edit" size={16} />
                         Edit
                       </button>
                     ) : (
@@ -178,6 +187,7 @@ export function ChatView({ chatId, initialMessages, model }: ChatViewProps) {
                           onClick={() => void regenerate(options)}
                           className="btn-quiet"
                         >
+                          <Icon name="retry" size={16} />
                           Regenerate
                         </button>
                       )
@@ -189,7 +199,7 @@ export function ChatView({ chatId, initialMessages, model }: ChatViewProps) {
           })}
 
           {waitingForFirstToken && (
-            <p role="status" className="text-[13px] text-[var(--muted)]">
+            <p role="status" className="text-[15px] text-[var(--muted)]">
               Waiting for the first word
               <span className="stream-caret" aria-hidden="true" />
             </p>
@@ -198,38 +208,26 @@ export function ChatView({ chatId, initialMessages, model }: ChatViewProps) {
           {failure && !busy && (
             <div
               role="alert"
-              className="bg-[var(--danger-bg)] px-3 py-2.5 text-[14px] leading-6 text-[var(--danger-ink)]"
+              className="alert"
             >
               <p>{failure.error}</p>
-              {failure.code === "quota" ? (
-                <Link href="/settings" className="underline">
-                  See plans
-                </Link>
-              ) : (
-                last?.role === "user" && (
-                  <button
-                    type="button"
-                    onClick={() => void regenerate(options)}
-                    className="underline"
-                  >
-                    Try again
-                  </button>
-                )
+              {failure.code !== "quota" && last?.role === "user" && (
+                <button
+                  type="button"
+                  onClick={() => void regenerate(options)}
+                  className="min-h-8 font-medium underline"
+                >
+                  Try again
+                </button>
               )}
             </div>
           )}
         </div>
       </div>
 
-      <form
-        className="bg-[var(--panel)] px-4 py-3.5 md:px-6 md:py-[18px]"
-        onSubmit={(e) => {
-          e.preventDefault();
-          submit();
-        }}
-      >
+      <div className="mx-auto w-full max-w-[46rem] px-4 pb-3 md:px-4">
         {editing && (
-          <div className="mx-auto flex max-w-[65ch] items-center justify-between gap-2.5 pb-1.5">
+          <div className="flex items-center justify-between gap-2.5 px-3 pb-1.5">
             <p role="status" className="text-[13px] leading-5 text-[var(--muted)]">
               Editing an earlier message. Sending replaces everything after it.
             </p>
@@ -238,49 +236,17 @@ export function ChatView({ chatId, initialMessages, model }: ChatViewProps) {
             </button>
           </div>
         )}
-        <div className="mx-auto flex max-w-[65ch] items-end gap-2.5">
-          <label htmlFor="orbit-message" className="sr-only">
-            Message
-          </label>
-          <textarea
-            ref={composer}
-            id="orbit-message"
-            name="message"
-            rows={2}
-            maxLength={16000}
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Escape" && editing) cancelEdit();
-              // isComposing: Enter confirms a character in Japanese, Chinese or Korean input.
-              if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
-                e.preventDefault();
-                submit();
-              }
-            }}
-            placeholder="Write a message"
-            autoComplete="off"
-            className="field max-h-[40dvh] min-h-11 min-w-0 flex-1 resize-none px-3.5 py-2.5 text-[16px] leading-6 [field-sizing:content]"
-          />
-          {busy ? (
-            <button
-              type="button"
-              onClick={() => void stop()}
-              className="btn min-h-11 border border-[var(--border)] px-4 text-[14px] text-[var(--ink)] hover:bg-[var(--surface)] active:bg-[var(--border)]"
-            >
-              Stop
-            </button>
-          ) : (
-            <button
-              type="submit"
-              disabled={!input.trim()}
-              className="btn min-h-11 bg-[var(--accent)] px-4 text-[14px] font-medium text-[var(--on-accent)] hover:bg-[var(--accent-hover)]"
-            >
-              Send
-            </button>
-          )}
-        </div>
-      </form>
+        <Composer
+          ref={composer}
+          value={input}
+          onChange={setInput}
+          onSubmit={submit}
+          onStop={busy ? () => void stop() : undefined}
+          onEscape={() => editing && cancelEdit()}
+          busy={busy}
+          note={usage ? `${usage.used} of ${usage.limit} today` : "\u00a0"}
+        />
+      </div>
     </div>
   );
 }

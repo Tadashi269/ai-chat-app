@@ -12,7 +12,6 @@ modelsRoutes.get("/", async (c) => {
   return c.json({
     plan,
     models: modelsForPlan(plan),
-    catalogHint: plan === "free" ? "Upgrade to Pro for stronger models." : null,
     usage: {
       used,
       limit: dailyLimit(plan),

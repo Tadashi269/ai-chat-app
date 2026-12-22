@@ -1,96 +1,83 @@
-/* Hallmark · checked: app screens · shape: app screen · theme: the project's own (below) */
+/* Hallmark · redesign: full · genre: modern-minimal · theme: Dose (dealt 3/3) · shape: app screen · modes: light+dark */
 @import "tailwindcss";
 
 /*
-  SUBJECT  A one-person OpenRouter transcript: type, wait for the first token,
-           pick up yesterday's thread. Not a team SaaS.
-  GROUND   Model IDs, cookie session, token stream, Postgres rows, the pause
-           before the first token.
-  PALETTE  Cool-neutral (API / HTTP vernacular). Accent is ink, not a hue.
-           Light: ground #F3F4F6 surface #FFFFFF ink #0C0D0F muted #5C616B
-           rule #C9CED6 accent #0C0D0F
-           Dark: elevated steps, not inverted #0a0a0a.
-  TYPE     IBM Plex Sans for UI (IBM technical corpus). IBM Plex Mono for
-           model IDs and timestamps.
-  SPACE    Intra 6/10/14. Transcript turns 28. Sidebar list 2. Composer 18.
-  SHAPE    Radius 2px. Elevation by tonal step only.
-  MOTION   Three moments: press 90ms, stream caret, pending labels. 90–140ms
-           ease-out. No entrance fades.
-  SIGNATURE  A 2px caret that exists only while tokens are arriving.
+  SUBJECT    A chat you read for a while: warm paper, daylight, unhurried.
+  PALETTE    Warm paper, green-black ink, one green. The accent marks the primary
+             action, the current thread and focus. Mint is what you wrote.
+  TYPE       Schibsted Grotesk for headings, Instrument Sans for everything else,
+             DM Mono for code only.
+  SHAPE      Controls 10px, surfaces 16px, bubbles and composer 20px.
+  MOTION     State only: press, stream caret. No entrances.
+  SIGNATURE  The moulded composer: the same object on the home screen and in a thread.
 */
 
 :root {
   color-scheme: light;
-  --bg: #f3f4f6;
-  --panel: #ffffff;
-  --sidebar: #eceef2;
-  --surface: #e4e6eb;
-  --raised: #ffffff;
-  --border: #c9ced6;
-  --ink: #0c0d0f;
-  --muted: #5c616b;
-  --accent: #0c0d0f;
-  --accent-hover: #000000;
-  --on-accent: #f3f4f6;
-  --danger-bg: #ece6e6;
-  --danger-ink: #6b2e2e;
-  --danger-ring: #d4c4c4;
-  --select: #d7dbe3;
-  --scrollbar: #b4bac4;
-  --field-edge: #7d838e;
-  --code-key: #6b2e5e;
-  --code-str: #2c5a45;
-  --background: var(--bg);
-  --foreground: var(--ink);
-  --radius: 2px;
-  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
-  caret-color: var(--ink);
+  --bg: oklch(97.6% 0.011 88);
+  --panel: oklch(99.4% 0.006 88);
+  --sidebar: oklch(95.2% 0.016 120);
+  --surface: oklch(91.8% 0.024 140);
+  --border: oklch(87% 0.02 140);
+  --ink: oklch(21% 0.025 170);
+  --muted: oklch(46% 0.024 165);
+  --accent: oklch(47% 0.12 160);
+  --accent-hover: oklch(40% 0.105 162);
+  --on-accent: oklch(99% 0.006 160);
+  --mint: oklch(91.5% 0.055 160);
+  --link: oklch(42% 0.11 162);
+  --focus: oklch(45% 0.14 160);
+  --danger-bg: oklch(93.5% 0.03 25);
+  --danger-ink: oklch(42% 0.13 27);
+  --select: oklch(86% 0.07 160);
+  --field-edge: oklch(60% 0.025 160);
+  --light: oklch(99.6% 0.02 90);
+  --code-key: oklch(45% 0.13 340);
+  --code-str: oklch(43% 0.1 160);
+  --lift: 0 1px 2px oklch(30% 0.03 165 / 0.1), 0 14px 32px -18px oklch(36% 0.06 165 / 0.4);
+  --mould: inset 0 1px 0 oklch(100% 0 0 / 0.25), inset 0 -2px 0 oklch(20% 0.05 165 / 0.18);
+  --radius: 10px;
+  --radius-panel: 16px;
+  --radius-soft: 20px;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 html.dark {
   color-scheme: dark;
-  --bg: #16181d;
-  --panel: #1e2128;
-  --sidebar: #1a1c22;
-  --surface: #272b33;
-  --raised: #2f343e;
-  --border: #3a3f48;
-  --ink: #e8eaed;
-  --muted: #989da7;
-  --accent: #e8eaed;
-  --accent-hover: #ffffff;
-  --on-accent: #16181d;
-  --danger-bg: #2a2222;
-  --danger-ink: #d4b0b0;
-  --danger-ring: #4a3535;
-  --select: #3a3f48;
-  --scrollbar: #4a5060;
-  --field-edge: #747a86;
-  --code-key: #d3a9c8;
-  --code-str: #a3c9b4;
-  --background: var(--bg);
-  --foreground: var(--ink);
-  caret-color: var(--ink);
+  --bg: oklch(17.5% 0.012 170);
+  --panel: oklch(21.5% 0.014 170);
+  --sidebar: oklch(15% 0.011 170);
+  --surface: oklch(26.5% 0.018 168);
+  --border: oklch(31% 0.018 168);
+  --ink: oklch(94% 0.01 160);
+  --muted: oklch(73% 0.018 165);
+  --accent: oklch(79% 0.115 160);
+  --accent-hover: oklch(85% 0.1 160);
+  --on-accent: oklch(20% 0.03 165);
+  --mint: oklch(31% 0.05 163);
+  --link: oklch(82% 0.1 160);
+  --focus: oklch(82% 0.12 160);
+  --danger-bg: oklch(28% 0.05 25);
+  --danger-ink: oklch(86% 0.06 25);
+  --select: oklch(38% 0.07 160);
+  --field-edge: oklch(56% 0.02 165);
+  --light: oklch(23% 0.03 165);
+  --code-key: oklch(80% 0.09 340);
+  --code-str: oklch(82% 0.09 160);
+  /* On a dark ground a drop shadow reads as a glow, so a hairline does the lifting. */
+  --lift: 0 0 0 1px var(--border);
+  --mould: inset 0 1px 0 oklch(100% 0 0 / 0.3);
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
-  --font-mono: var(--font-mono), ui-monospace, monospace;
+  --font-sans: var(--font-body), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-heading), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-code), ui-monospace, monospace;
 }
 
 * {
   scrollbar-width: thin;
-  scrollbar-color: var(--scrollbar) transparent;
-}
-
-::-webkit-scrollbar {
-  width: 10px;
-}
-
-::-webkit-scrollbar-thumb {
-  background: var(--scrollbar);
+  scrollbar-color: var(--field-edge) transparent;
 }
 
 ::selection {
@@ -98,14 +85,11 @@ html.dark {
   color: var(--ink);
 }
 
+@layer base {
 :focus-visible {
-  outline: 2px solid var(--ink);
+  outline: 2px solid var(--focus);
   outline-offset: 2px;
 }
-
-a {
-  text-underline-offset: 3px;
-  text-decoration-thickness: 1px;
 }
 
 html,
@@ -116,7 +100,41 @@ body {
 body {
   background: var(--bg);
   color: var(--ink);
-  font-family: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
+  caret-color: var(--accent);
+}
+
+h1,
+h2 {
+  text-wrap: balance;
+  overflow-wrap: break-word;
+}
+
+/* Layered, so a utility on one element can still adjust it. */
+@layer components {
+.title {
+  font-family: var(--font-heading), ui-sans-serif, system-ui, sans-serif;
+  font-size: 30px;
+  font-weight: 700;
+  line-height: 1.12;
+  letter-spacing: -0.03em;
+}
+
+.wordmark {
+  font-family: var(--font-heading), ui-sans-serif, system-ui, sans-serif;
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+}
+
+.link {
+  color: var(--link);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+
+.link:hover {
+  text-decoration-thickness: 2px;
 }
 
 .tabular {
@@ -124,35 +142,65 @@ body {
 }
 
 .btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding-inline: 16px;
   border-radius: var(--radius);
-  transition: background-color 120ms var(--ease-out), color 120ms var(--ease-out),
-    opacity 120ms var(--ease-out), transform 90ms var(--ease-out);
+  font-size: 15px;
+  font-weight: 500;
+  transition: background-color 120ms var(--ease-out), transform 120ms var(--ease-out);
 }
 
 .btn:active:not(:disabled) {
-  transform: scale(0.97);
+  transform: translateY(1px);
 }
 
 .btn:disabled {
   cursor: not-allowed;
-  opacity: 0.45;
+  opacity: 0.55;
 }
 
-/* Row and message actions: quiet text, 32px tall, 44px under a finger. */
+.btn-primary {
+  background: var(--accent);
+  color: var(--on-accent);
+  box-shadow: var(--mould);
+}
+
+.btn-primary:hover:not(:disabled) {
+  background: var(--accent-hover);
+}
+
+.btn-plain {
+  border: 1px solid var(--field-edge);
+  background: var(--panel);
+  color: var(--ink);
+}
+
+.btn-plain:hover:not(:disabled) {
+  background: var(--surface);
+}
+
+/* Row and message actions: 32px tall, 44px under a finger. */
 .btn-quiet {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 32px;
   min-height: 32px;
   padding-inline: 8px;
   border-radius: var(--radius);
   color: var(--muted);
   font-size: 13px;
   white-space: nowrap;
-  transition: color 120ms var(--ease-out);
+  transition: background-color 120ms var(--ease-out), color 120ms var(--ease-out);
 }
 
-.btn-quiet:hover,
-.btn-quiet:active {
+.btn-quiet:hover {
+  background: var(--surface);
   color: var(--ink);
 }
 
@@ -162,23 +210,105 @@ body {
 
 @media (pointer: coarse) {
   .btn-quiet {
+    min-width: 44px;
     min-height: 44px;
   }
 }
 
 .field {
+  min-height: 44px;
+  padding-inline: 12px;
   border: 1px solid var(--field-edge);
   border-radius: var(--radius);
-  background: var(--bg);
+  background: var(--panel);
   color: var(--ink);
+  font-size: 16px;
 }
 
-.field::placeholder {
+.field::placeholder,
+.composer textarea::placeholder {
   color: var(--muted);
 }
 
 .field:focus-visible {
   outline-offset: -2px;
+}
+
+.panel {
+  border-radius: var(--radius-panel);
+  background: var(--panel);
+  box-shadow: var(--lift);
+}
+
+.alert {
+  padding: 10px 14px;
+  border-radius: var(--radius);
+  background: var(--danger-bg);
+  color: var(--danger-ink);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.notice {
+  padding: 10px 14px;
+  border-radius: var(--radius);
+  background: var(--mint);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.bubble {
+  width: fit-content;
+  max-width: 85%;
+  padding: 10px 16px;
+  border-radius: var(--radius-soft) var(--radius-soft) 6px;
+  background: var(--mint);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.composer {
+  border-radius: var(--radius-soft);
+  background: var(--panel);
+  box-shadow: var(--lift), inset 0 0 0 1px var(--field-edge);
+}
+
+/* The whole object takes the ring, in place of the textarea's own. */
+.composer:has(textarea:focus-visible) {
+  outline: 2px solid var(--focus);
+}
+
+.composer textarea {
+  outline: none;
+}
+
+/* Window light across the paper, on the sign-in panel. */
+.window-light {
+  background: linear-gradient(112deg, transparent 20%, var(--light) 25% 36%, transparent 40% 42%, var(--light) 46% 58%, transparent 63%), var(--surface);
+}
+
+.meter {
+  width: 100%;
+  height: 8px;
+  overflow: hidden;
+  border-radius: 999px;
+  appearance: none;
+  background: var(--surface);
+}
+
+.meter::-webkit-progress-bar {
+  background: var(--surface);
+}
+
+.meter::-webkit-progress-value {
+  border-radius: 999px;
+  background: var(--accent);
+}
+
+.meter::-moz-progress-bar {
+  border-radius: 999px;
+  background: var(--accent);
+}
 }
 
 .markdown {
@@ -194,10 +324,12 @@ body {
 }
 
 .markdown :is(h1, h2, h3, h4, h5, h6) {
+  font-family: var(--font-heading), ui-sans-serif, system-ui, sans-serif;
+  letter-spacing: -0.015em;
   margin-top: 28px;
   font-size: 17px;
-  font-weight: 600;
-  line-height: 1.4;
+  font-weight: 700;
+  line-height: 1.35;
 }
 
 .markdown :is(h1, h2) {
@@ -227,7 +359,10 @@ body {
 }
 
 .markdown a {
+  color: var(--link);
   text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
 }
 
 .markdown blockquote {
@@ -241,30 +376,32 @@ body {
 }
 
 .markdown code {
-  font-family: var(--font-mono), ui-monospace, monospace;
+  font-family: var(--font-code), ui-monospace, monospace;
   font-size: 14px;
 }
 
 .markdown :not(pre) > code {
-  padding: 2px 4px;
+  padding: 2px 6px;
+  border-radius: 6px;
   background: var(--surface);
 }
 
 .code-block {
   position: relative;
+  border: 1px solid var(--border);
+  border-radius: 14px;
   background: var(--panel);
 }
 
 .code-block .btn-quiet {
   position: absolute;
-  top: 2px;
-  right: 2px;
-  background: var(--panel);
+  top: 6px;
+  right: 6px;
 }
 
 .code-block pre {
   overflow-x: auto;
-  padding: 38px 14px 14px;
+  padding: 44px 16px 16px;
   line-height: 1.6;
 }
 
@@ -278,7 +415,7 @@ body {
 }
 
 .markdown :is(th, td) {
-  padding: 6px 14px 6px 0;
+  padding: 8px 16px 8px 0;
   border-bottom: 1px solid var(--border);
   text-align: left;
   vertical-align: top;
@@ -319,7 +456,7 @@ body {
   height: 1em;
   margin-left: 2px;
   vertical-align: -0.12em;
-  background: var(--ink);
+  background: var(--accent);
   animation: caret-tick 900ms steps(1, end) infinite;
 }
 
@@ -337,7 +474,6 @@ body {
 
   .btn:active:not(:disabled) {
     transform: none;
-    opacity: 0.82;
   }
 
   .stream-caret {

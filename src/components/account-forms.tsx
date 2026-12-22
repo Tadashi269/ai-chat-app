@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { Icon } from "@/components/icon";
 import { authClient } from "@/lib/auth-client";
 
 type Result = { error?: string; done?: string };
@@ -19,7 +20,7 @@ function Field({
         id={name}
         name={name}
         required
-        className="field min-h-11 px-3 text-[16px]"
+        className="field"
         {...input}
       />
     </div>
@@ -42,10 +43,15 @@ function AccountForm({
   const [result, setResult] = useState<Result>({});
 
   return (
-    <details className="border-b border-[var(--border)]">
-      <summary className="min-h-11 cursor-pointer py-2.5 text-[15px] leading-6">{title}</summary>
+    <details className="group border-b border-[var(--border)]">
+      <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between px-5 text-[15px] hover:bg-[var(--surface)] focus-visible:-outline-offset-2">
+        {title}
+        <span className="text-[var(--muted)] group-open:rotate-90">
+          <Icon name="chevron" size={16} />
+        </span>
+      </summary>
       <form
-        className="flex flex-col gap-3.5 pb-5 pt-1.5"
+        className="flex flex-col gap-3.5 px-5 pb-5 pt-2"
         onSubmit={async (e) => {
           e.preventDefault();
           const form = e.currentTarget;
@@ -64,20 +70,20 @@ function AccountForm({
           type="submit"
           disabled={busy}
           aria-busy={busy}
-          className="btn min-h-11 self-start border border-[var(--field-edge)] px-4 text-[14px] hover:bg-[var(--surface)] active:bg-[var(--border)]"
+          className="btn btn-plain self-start"
         >
           {submit}
         </button>
         {result.error && (
           <p
             role="alert"
-            className="bg-[var(--danger-bg)] px-3 py-2.5 text-[14px] text-[var(--danger-ink)]"
+            className="alert"
           >
             {result.error}
           </p>
         )}
         {result.done && (
-          <p role="status" className="text-[14px] text-[var(--ink)]">
+          <p role="status" className="notice">
             {result.done}
           </p>
         )}
@@ -99,8 +105,8 @@ export function AccountForms({
 }) {
   return (
     <section>
-      <h2 className="text-[17px] font-medium text-[var(--ink)]">Your account</h2>
-      <div className="mt-1.5">
+      <h2 className="text-[17px] font-semibold">Your account</h2>
+      <div className="panel mt-3 overflow-hidden">
         {hasPassword && (
           <AccountForm
             title="Change password"
@@ -192,14 +198,14 @@ export function AccountForms({
             />
           )}
         </AccountForm>
+        <a
+          href="/api/me/export"
+          download
+          className="flex min-h-12 items-center px-5 text-[15px] hover:bg-[var(--surface)] focus-visible:-outline-offset-2"
+        >
+          Download my data
+        </a>
       </div>
-      <a
-        href="/api/me/export"
-        download
-        className="mt-3.5 inline-flex min-h-11 items-center text-[15px] underline"
-      >
-        Download my data
-      </a>
     </section>
   );
 }

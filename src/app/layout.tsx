@@ -1,23 +1,15 @@
 import type { Metadata } from "next";
 import Script from "next/script";
-import { IBM_Plex_Mono, IBM_Plex_Sans } from "next/font/google";
+import { DM_Mono, Instrument_Sans, Schibsted_Grotesk } from "next/font/google";
 import "./globals.css";
 
-const sans = IBM_Plex_Sans({
-  variable: "--font-sans",
-  subsets: ["latin"],
-  weight: ["400", "500", "600"],
-});
-
-const mono = IBM_Plex_Mono({
-  variable: "--font-mono",
-  subsets: ["latin"],
-  weight: ["400", "500"],
-});
+const body = Instrument_Sans({ variable: "--font-body", subsets: ["latin"] });
+const heading = Schibsted_Grotesk({ variable: "--font-heading", subsets: ["latin"] });
+const code = DM_Mono({ variable: "--font-code", subsets: ["latin"], weight: ["400"] });
 
 export const metadata: Metadata = {
-  title: "Orbit — transcript",
-  description: "Streaming OpenRouter chat, saved to Postgres",
+  title: "Orbit",
+  description: "Ask anything. Replies stream in and are saved to your account.",
 };
 
 const themeInitScript = `
@@ -35,10 +27,10 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang="en"
-      className={`${sans.variable} ${mono.variable} h-full`}
+      className={`${body.variable} ${heading.variable} ${code.variable} h-full`}
       suppressHydrationWarning
     >
-      <body className="min-h-full bg-[var(--bg)] font-sans text-[var(--ink)]">
+      <body className="min-h-full font-sans">
         <Script
           id="orbit-theme-init"
           strategy="beforeInteractive"
@@ -48,7 +40,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           href="#main"
           className="sr-only focus:not-sr-only focus:absolute focus:left-3 focus:top-3 focus:z-50 focus:bg-[var(--panel)] focus:px-3 focus:py-2"
         >
-          Skip to transcript
+          Skip to content
         </a>
         {children}
       </body>

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { checkEnv } from "@/lib/env";
 import { scrub } from "@/lib/log";
+import { MODEL_CATALOG } from "@/lib/models";
 import { safeNext } from "@/lib/safe-next";
 
 const good = {
@@ -43,4 +44,9 @@ it("safeNext keeps only paths on this site", () => {
 
 it("scrub drops the values a database error carries", () => {
   assert.equal(scrub("Failed query: insert\nparams: my private message"), "Failed query: insert");
+});
+
+it("offers only models that cost nothing", () => {
+  assert.ok(MODEL_CATALOG.length > 0);
+  for (const { id } of MODEL_CATALOG) assert.ok(id === "openrouter/free" || id.endsWith(":free"), id);
 });

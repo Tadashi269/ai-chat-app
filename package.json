@@ -12,7 +12,7 @@
     "db:studio": "drizzle-kit studio",
     "db:migrate": "drizzle-kit migrate",
     "test": "node --env-file-if-exists=.env.local --import tsx --test --test-force-exit \"src/**/*.test.ts\"",
-    "test:e2e": "node --env-file-if-exists=.env.local --test --test-force-exit \"e2e/*.test.mjs\"",
+    "test:e2e": "node --env-file-if-exists=.env.local --test --test-force-exit --test-concurrency=1 \"e2e/*.test.mjs\"",
     "typecheck": "next typegen && tsc --noEmit",
     "build:e2e": "node --env-file=e2e/test.env node_modules/next/dist/bin/next build"
   },

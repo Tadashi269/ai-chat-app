@@ -19,7 +19,7 @@ export default function PrivacyPage() {
       </ul>
       <h2>Who receives it</h2>
       <ul>
-        <li>OpenRouter, and through it the company behind the model you pick (OpenAI, Google or Anthropic), receives your message and the recent messages in that thread so it can reply. Their own policies cover what they do with it.</li>
+        <li>OpenRouter, and through it the company running the free model it picks, receives your message and the recent messages in that thread so it can reply. Companies that offer free models may keep what you send and use it to improve their models, so do not send anything private.</li>
         <li>Stripe handles payments, and Resend delivers account emails.</li>
         <li>Our hosting, database and error-monitoring providers process data for us. Error reports leave out your messages.</li>
       </ul>

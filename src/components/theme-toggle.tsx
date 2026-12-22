@@ -1,6 +1,7 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
+import { Icon } from "@/components/icon";
 
 const STORAGE_KEY = "orbit-theme";
 
@@ -31,9 +32,10 @@ export function ThemeToggle() {
       disabled={!ready}
       aria-pressed={dark ?? false}
       aria-label={dark ? "Switch to light mode" : "Switch to dark mode"}
-      className="btn min-h-11 min-w-11 border border-[var(--border)] px-2.5 text-[13px] text-[var(--muted)] hover:border-[var(--ink)] hover:text-[var(--ink)] active:bg-[var(--surface)] disabled:cursor-wait disabled:opacity-40"
+      title={dark ? "Light mode" : "Dark mode"}
+      className="btn-quiet"
     >
-      {ready ? (dark ? "Light" : "Dark") : "—"}
+      <Icon name={dark ? "sun" : "moon"} />
     </button>
   );
 }
