@@ -13,9 +13,11 @@ import { meRoutes } from "@/server/routes/me";
 
 const TITLE = "A generated title";
 let reply: string | null = "";
+let sent = "";
 
 // Stands in for OpenRouter: a stream for replies, plain JSON for titles.
 const fakeFetch = async (_url: unknown, init?: RequestInit) => {
+  if (JSON.parse(String(init?.body)).stream) sent = String(init?.body);
   const base = { id: "x", created: 1, model: "m", provider: "p" };
   if (!JSON.parse(String(init?.body)).stream) {
     return Response.json({
@@ -26,10 +28,10 @@ const fakeFetch = async (_url: unknown, init?: RequestInit) => {
     });
   }
   if (reply === null) return Response.json({ error: { message: "bad", code: 400 } }, { status: 400 });
-  const chunk = (delta: object, finish_reason: string | null) =>
-    `data: ${JSON.stringify({ ...base, object: "chat.completion.chunk", choices: [{ index: 0, delta, finish_reason }] })}\n\n`;
+  const chunk = (delta: object, finish_reason: string | null, extra = {}) =>
+    `data: ${JSON.stringify({ ...base, ...extra, object: "chat.completion.chunk", choices: [{ index: 0, delta, finish_reason }] })}\n\n`;
   return new Response(
-    chunk({ role: "assistant", content: reply }, null) + chunk({}, "stop") + "data: [DONE]\n\n",
+    chunk({ role: "assistant", content: reply }, null) + chunk({}, "stop", { usage: { prompt_tokens: 11, completion_tokens: 7, total_tokens: 18 } }) + "data: [DONE]\n\n",
     { headers: { "Content-Type": "text/event-stream" } },
   );
 };
@@ -120,6 +122,24 @@ describe("threads with a stubbed model", { skip: !process.env.DATABASE_URL }, ()
 
     await say(first, "edited");
     assert.deepEqual(await transcript(), ["edited", "three"]);
+  });
+
+  it("caps the history sent to the model and records token use", async () => {
+    reply = "y".repeat(16_000);
+    for (let i = 0; i < 4; i++) await getDb().insert(messages).values(
+      [`q${i}`, `a${i}`].map((id) => ({
+        id: `${id}-${randomUUID()}`,
+        chatId,
+        role: "user" as const,
+        parts: [{ type: "text" as const, text: "x".repeat(16_000) }],
+      })),
+    );
+    await say(randomUUID(), "newest");
+    assert.ok(sent.length < 120_000, `sent ${sent.length}`);
+    assert.ok(sent.length > 60_000);
+    assert.ok(sent.includes("newest"));
+    const saved = await getDb().select().from(messages).where(eq(messages.chatId, chatId));
+    assert.equal(saved.find((m) => m.role === "assistant")?.outputTokens, 7);
   });
 
   it("renames, searches literally and pages only the owner's threads", async () => {

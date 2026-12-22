@@ -165,6 +165,8 @@ export function AccountForms({
                     : (error.message ?? "Could not delete your account. Nothing was removed."),
               };
             }
+            // A full load drops every cached thread from memory.
+            // eslint-disable-next-line @next/next/no-location-assign-relative-destination
             window.location.href = "/login";
             return {};
           }}

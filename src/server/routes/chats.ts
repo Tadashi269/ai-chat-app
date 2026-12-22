@@ -1,5 +1,6 @@
 import { Hono } from "hono";
 import { eq, desc, and, sql } from "drizzle-orm";
+import { isUuid } from "@/lib/chat-store";
 import { getDb } from "@/lib/db";
 import { chats, messages } from "@/lib/db/schema";
 import type { AppVariables } from "@/server/auth-middleware";
@@ -8,11 +9,16 @@ import type { UIMessage } from "ai";
 
 export const chatsRoutes = new Hono<{ Variables: AppVariables }>();
 
+chatsRoutes.use("/:id", async (c, next) => {
+  if (!isUuid(c.req.param("id"))) return c.json({ error: "Chat not found" }, 404);
+  await next();
+});
+
 chatsRoutes.get("/", async (c) => {
   const userId = c.get("userId");
-  const q = c.req.query("q")?.trim().toLowerCase();
+  const q = c.req.query("q")?.replaceAll("\0", "").trim().toLowerCase();
   // shortcut: "show more" re-reads a longer list (500 max), switch to a cursor if people outgrow it.
-  const limit = Math.min(Math.max(Number(c.req.query("limit")) || 50, 1), 500);
+  const limit = Math.min(Math.max(Math.trunc(Number(c.req.query("limit"))) || 50, 1), 500);
   const db = getDb();
 
   const rows = await db
@@ -39,7 +45,7 @@ chatsRoutes.get("/", async (c) => {
 chatsRoutes.post("/", async (c) => {
   const userId = c.get("userId");
   const plan = c.get("plan");
-  const body = await c.req.json().catch(() => ({}));
+  const body = (await c.req.json().catch(() => null)) ?? {};
   const requested =
     typeof body.model === "string" && body.model.length > 0
       ? body.model
@@ -65,9 +71,9 @@ chatsRoutes.patch("/:id", async (c) => {
   const userId = c.get("userId");
   const plan = c.get("plan");
   const id = c.req.param("id");
-  const body = await c.req.json().catch(() => ({}));
+  const body = (await c.req.json().catch(() => null)) ?? {};
   const model = typeof body.model === "string" ? body.model : null;
-  const title = typeof body.title === "string" ? body.title.trim().slice(0, 60) : null;
+  const title = typeof body.title === "string" ? body.title.replaceAll("\0", "").trim().slice(0, 60) : null;
   if (!model && !title) return c.json({ error: "Model or title is required." }, 400);
   if (model && !isModelAllowed(model, plan)) {
     return c.json(
@@ -79,7 +85,7 @@ chatsRoutes.patch("/:id", async (c) => {
   const db = getDb();
   const [chat] = await db
     .update(chats)
-    .set({ ...(model && { model }), ...(title && { title }), updatedAt: new Date() })
+    .set({ ...(title && { title }), ...(model && { model, updatedAt: new Date() }) })
     .where(and(eq(chats.id, id), eq(chats.userId, userId)))
     .returning();
 

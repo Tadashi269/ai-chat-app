@@ -104,6 +104,8 @@ export const messages = pgTable(
     role: text("role").$type<UIMessage["role"]>().notNull(),
     parts: jsonb("parts").$type<UIMessage["parts"]>().notNull(),
     model: text("model"),
+    inputTokens: integer("input_tokens"),
+    outputTokens: integer("output_tokens"),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   },
   (table) => [index("messages_chat_id_idx").on(table.chatId)],

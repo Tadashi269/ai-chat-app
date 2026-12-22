@@ -1,9 +1,16 @@
 import { and, eq, asc, desc } from "drizzle-orm";
 import type { UIMessage } from "ai";
+import { z } from "zod";
 import { getDb } from "@/lib/db";
 import { chats, messages } from "@/lib/db/schema";
 
+/** Postgres throws on a malformed uuid; callers treat one as "not found". */
+export function isUuid(id: string) {
+  return z.uuid().safeParse(id).success;
+}
+
 export async function getChatForUser(chatId: string, userId: string) {
+  if (!isUuid(chatId)) return null;
   const db = getDb();
   const [chat] = await db
     .select()

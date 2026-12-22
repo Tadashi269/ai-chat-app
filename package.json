@@ -11,16 +11,20 @@
     "db:push": "drizzle-kit push",
     "db:studio": "drizzle-kit studio",
     "db:migrate": "drizzle-kit migrate",
-    "test": "node --env-file-if-exists=.env.local --import tsx --test --test-force-exit \"src/**/*.test.ts\""
+    "test": "node --env-file-if-exists=.env.local --import tsx --test --test-force-exit \"src/**/*.test.ts\"",
+    "test:e2e": "node --env-file-if-exists=.env.local --test --test-force-exit \"e2e/*.test.mjs\"",
+    "typecheck": "next typegen && tsc --noEmit",
+    "build:e2e": "node --env-file=e2e/test.env node_modules/next/dist/bin/next build"
   },
   "dependencies": {
     "@ai-sdk/react": "^4.0.58",
     "@openrouter/ai-sdk-provider": "^3.0.0",
+    "@sentry/nextjs": "^11.29.0",
     "ai": "^7.0.55",
     "better-auth": "^1.7.3",
     "drizzle-orm": "^0.45.2",
     "hono": "^4.13.0",
-    "next": "16.3.0",
+    "next": "16.5.3",
     "postgres": "^3.4.9",
     "react": "19.2.8",
     "react-dom": "19.2.8",
@@ -41,7 +45,8 @@
     "dotenv": "^17.4.2",
     "drizzle-kit": "^0.31.10",
     "eslint": "^9",
-    "eslint-config-next": "16.3.0",
+    "eslint-config-next": "16.5.3",
+    "playwright": "^1.63.0",
     "tailwindcss": "^4",
     "tsx": "^4.23.8",
     "typescript": "^5"

@@ -67,7 +67,7 @@ meRoutes.get("/export", async (c) => {
 meRoutes.patch("/", async (c) => {
   const userId = c.get("userId");
   const plan = c.get("plan");
-  const body = await c.req.json().catch(() => ({}));
+  const body = (await c.req.json().catch(() => null)) ?? {};
   const defaultModel =
     typeof body.defaultModel === "string" ? body.defaultModel : null;
   if (!defaultModel) return c.json({ error: "defaultModel is required." }, 400);

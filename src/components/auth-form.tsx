@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { authClient } from "@/lib/auth-client";
+import { safeNext } from "@/lib/safe-next";
 
 type Mode = "login" | "register";
 
@@ -16,7 +17,7 @@ export function AuthForm({
 }) {
   const router = useRouter();
   const search = useSearchParams();
-  const next = search.get("next") || "/";
+  const next = safeNext(search.get("next"));
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
@@ -43,7 +44,7 @@ export function AuthForm({
           email,
           password,
           name: email.split("@")[0] ?? "user",
-          callbackURL: next.startsWith("/") ? next : "/",
+          callbackURL: next,
         });
         if (result.error) throw new Error(result.error.message);
         // No session token means the server requires email verification first.
@@ -55,7 +56,7 @@ export function AuthForm({
         const result = await authClient.signIn.email({ email, password });
         if (result.error) throw new Error(result.error.message);
       }
-      router.push(next.startsWith("/") ? next : "/");
+      router.push(next);
       router.refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not sign in.");
@@ -68,7 +69,7 @@ export function AuthForm({
     setError(null);
     await authClient.signIn.social({
       provider: "google",
-      callbackURL: next.startsWith("/") ? next : "/",
+      callbackURL: next,
     });
   }
 
@@ -154,7 +155,7 @@ export function AuthForm({
         <button
           type="submit"
           disabled={busy}
-          className="btn mt-1.5 min-h-11 bg-[var(--accent)] text-[14px] font-medium text-[var(--on-accent)] hover:bg-[var(--accent-hover)] active:bg-black"
+          className="btn mt-1.5 min-h-11 bg-[var(--accent)] text-[14px] font-medium text-[var(--on-accent)] hover:bg-[var(--accent-hover)]"
         >
           {busy ? "Working…" : mode === "login" ? "Sign in" : "Register"}
         </button>
@@ -177,8 +178,7 @@ export function AuthForm({
             <Link href="/register" className="text-[var(--ink)] underline">
               Register
             </Link>
-            {" · "}
-            <Link href="/forgot-password" className="text-[var(--ink)] underline">
+            <Link href="/forgot-password" className="ml-3.5 text-[var(--ink)] underline">
               Forgot password
             </Link>
           </>
@@ -190,6 +190,17 @@ export function AuthForm({
             </Link>
           </>
         )}
+      </p>
+      <p className="mt-3.5 text-[14px] leading-6 text-[var(--muted)]">
+        {mode === "register" ? "By registering you accept the " : "Read the "}
+        <Link href="/terms" className="text-[var(--ink)] underline">
+          terms
+        </Link>{" "}
+        and{" "}
+        <Link href="/privacy" className="text-[var(--ink)] underline">
+          privacy policy
+        </Link>
+        .
       </p>
     </div>
   );
