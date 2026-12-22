@@ -1,10 +1,11 @@
 import { Hono } from "hono";
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, gt, lt, sql } from "drizzle-orm";
 import { z } from "zod";
 import {
   convertToModelMessages,
   createUIMessageStreamResponse,
   generateId,
+  generateText,
   streamText,
   toUIMessageStream,
   type UIMessage,
@@ -36,6 +37,25 @@ const bodySchema = z.object({
       .max(20),
   }),
 });
+
+/** Short thread title from the cheap model, or null if that fails. */
+async function generateTitle(userText: string) {
+  try {
+    const { text } = await generateText({
+      model: getOpenRouter().chat(DEFAULT_MODEL),
+      system:
+        "Write a title of at most six words for a chat that opens with the user's message. Reply with the title only, no quotes. Do not answer the message.",
+      prompt: userText.slice(0, 1000),
+      maxOutputTokens: 24,
+      maxRetries: 0,
+      abortSignal: AbortSignal.timeout(8000),
+    });
+    return text.trim().slice(0, 60) || null;
+  } catch (error) {
+    console.error("[chat title]", error);
+    return null;
+  }
+}
 
 chatRoutes.post("/", async (c) => {
   const userId = c.get("userId");
@@ -102,19 +122,36 @@ chatRoutes.post("/", async (c) => {
     );
   }
 
+  // Regenerate and edit resend a stored turn: the thread is rewound to it.
+  const [resent] = await db
+    .select({ id: messages.id })
+    .from(messages)
+    .where(
+      and(
+        eq(messages.id, userMessage.id),
+        eq(messages.chatId, chatId),
+        eq(messages.role, "user"),
+      ),
+    )
+    .limit(1);
+  // Compared in SQL because a JS Date drops the microseconds.
+  const resentAt = sql`(select created_at from messages where id = ${userMessage.id})`;
+
   // History always comes from the database; the client only sends the new turn.
   const existing = await db
     .select()
     .from(messages)
-    .where(eq(messages.chatId, chatId))
+    .where(
+      and(
+        eq(messages.chatId, chatId),
+        resent ? lt(messages.createdAt, resentAt) : undefined,
+      ),
+    )
     .orderBy(desc(messages.createdAt))
     .limit(HISTORY_LIMIT);
   existing.reverse();
 
-  const alreadyStored = existing.some(
-    (m) => m.id === userMessage.id && m.role === "user",
-  );
-  if (!alreadyStored) {
+  if (!resent) {
     const inserted = await db
       .insert(messages)
       .values({ id: userMessage.id, chatId, role: "user", parts: userMessage.parts })
@@ -127,27 +164,30 @@ chatRoutes.post("/", async (c) => {
   }
 
   const uiMessages: UIMessage[] = [
-    ...existing
-      .filter((m) => m.id !== userMessage.id)
-      .map((m) => ({ id: m.id, role: m.role, parts: m.parts })),
+    ...existing.map((m) => ({ id: m.id, role: m.role, parts: m.parts })),
     userMessage,
   ];
 
-  const updates: { title?: string; model: string; updatedAt: Date } = {
-    model: modelId,
-    updatedAt: new Date(),
-  };
-  if (chat.title === "New chat") {
-    updates.title = userText.trim().slice(0, 60) || "New chat";
-  }
-  await db.update(chats).set(updates).where(eq(chats.id, chatId));
+  const draftTitle = userText.trim().slice(0, 60);
+  const needsTitle = chat.title === "New chat";
+  await db
+    .update(chats)
+    .set({
+      model: modelId,
+      updatedAt: new Date(),
+      ...(needsTitle && { title: draftTitle }),
+    })
+    .where(eq(chats.id, chatId));
 
   try {
+    // Runs alongside the reply so it adds no wait.
+    const titlePromise = needsTitle ? generateTitle(userText) : null;
     const result = streamText({
       model: getOpenRouter().chat(modelId),
       system: "You are a helpful, concise AI assistant.",
       messages: await convertToModelMessages(uiMessages),
       maxOutputTokens: 4096,
+      abortSignal: c.req.raw.signal,
     });
 
     return createUIMessageStreamResponse({
@@ -168,19 +208,39 @@ chatRoutes.post("/", async (c) => {
             await refundMessageCredit(userId);
             return;
           }
-          await db
-            .insert(messages)
-            .values({
+          await db.transaction(async (tx) => {
+            if (resent) {
+              // Old turns go only now, so a failed retry never loses them.
+              await tx
+                .delete(messages)
+                .where(
+                  and(eq(messages.chatId, chatId), gt(messages.createdAt, resentAt)),
+                );
+              await tx
+                .update(messages)
+                .set({ parts: userMessage.parts })
+                .where(eq(messages.id, userMessage.id));
+            }
+            await tx.insert(messages).values({
               id: responseMessage.id,
               chatId,
               role: "assistant",
               parts: responseMessage.parts,
               model: modelId,
             });
-          await db
-            .update(chats)
-            .set({ updatedAt: new Date() })
-            .where(eq(chats.id, chatId));
+            await tx
+              .update(chats)
+              .set({ updatedAt: new Date() })
+              .where(eq(chats.id, chatId));
+          });
+          const title = await titlePromise;
+          if (title) {
+            // Matching on the draft keeps a rename made while streaming.
+            await db
+              .update(chats)
+              .set({ title })
+              .where(and(eq(chats.id, chatId), eq(chats.title, draftTitle)));
+          }
         },
       }),
     });

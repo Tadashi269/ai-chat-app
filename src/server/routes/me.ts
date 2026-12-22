@@ -1,8 +1,8 @@
 import { Hono } from "hono";
-import { eq } from "drizzle-orm";
+import { asc, eq } from "drizzle-orm";
 import type { AppVariables } from "@/server/auth-middleware";
 import { getDb } from "@/lib/db";
-import { user } from "@/lib/db/schema";
+import { chats, messages, user } from "@/lib/db/schema";
 import { DEFAULT_MODEL, isModelAllowed } from "@/lib/models";
 import { getUsageCount } from "@/lib/usage";
 import { dailyLimit } from "@/lib/models";
@@ -24,6 +24,36 @@ meRoutes.get("/", async (c) => {
       used,
       limit: dailyLimit(plan),
     },
+  });
+});
+
+meRoutes.get("/export", async (c) => {
+  const userId = c.get("userId");
+  const db = getDb();
+  const threads = await db
+    .select({ id: chats.id, title: chats.title, model: chats.model, createdAt: chats.createdAt })
+    .from(chats)
+    .where(eq(chats.userId, userId))
+    .orderBy(asc(chats.createdAt));
+  const rows = await db
+    .select({
+      chatId: messages.chatId,
+      role: messages.role,
+      parts: messages.parts,
+      model: messages.model,
+      createdAt: messages.createdAt,
+    })
+    .from(messages)
+    .innerJoin(chats, eq(messages.chatId, chats.id))
+    .where(eq(chats.userId, userId))
+    .orderBy(asc(messages.createdAt));
+
+  const byChat = Map.groupBy(rows, (row) => row.chatId);
+  c.header("Content-Disposition", 'attachment; filename="orbit-export.json"');
+  return c.json({
+    email: c.get("userEmail"),
+    exportedAt: new Date(),
+    chats: threads.map((chat) => ({ ...chat, messages: byChat.get(chat.id) ?? [] })),
   });
 });
 

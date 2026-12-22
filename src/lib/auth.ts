@@ -1,10 +1,12 @@
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
+import { eq } from "drizzle-orm";
 import { nextCookies } from "better-auth/next-js";
 import { getDb } from "@/lib/db";
 import * as schema from "@/lib/db/schema";
 import { DEFAULT_MODEL } from "@/lib/models";
 import { consume } from "@/lib/rate-limit";
+import { deleteStripeCustomer } from "@/lib/stripe";
 
 // Without Resend we cannot send mail, so verification stays off (local dev).
 const emailEnabled = Boolean(process.env.RESEND_API_KEY);
@@ -61,6 +63,21 @@ export const auth = betterAuth({
         }
       : undefined,
   user: {
+    changeEmail: {
+      enabled: true,
+      updateEmailWithoutVerification: !emailEnabled,
+    },
+    deleteUser: {
+      enabled: true,
+      // Throws on failure, which keeps the account: never delete it while still billing.
+      beforeDelete: async ({ id }) => {
+        const [row] = await getDb()
+          .select({ customerId: schema.user.stripeCustomerId })
+          .from(schema.user)
+          .where(eq(schema.user.id, id));
+        if (row?.customerId) await deleteStripeCustomer(row.customerId);
+      },
+    },
     additionalFields: {
       plan: {
         type: "string",

@@ -34,3 +34,16 @@ export function planForSubscription(
       ? null
       : "free";
 }
+
+/** Deletes the Stripe customer, which also cancels their subscriptions at once. */
+export async function deleteStripeCustomer(customerId: string) {
+  const stripe = getStripe();
+  if (!stripe) throw new Error("Stripe is not configured; cannot cancel billing.");
+  try {
+    await stripe.customers.del(customerId);
+  } catch (error) {
+    const gone =
+      error instanceof Stripe.errors.StripeError && error.code === "resource_missing";
+    if (!gone) throw error;
+  }
+}
