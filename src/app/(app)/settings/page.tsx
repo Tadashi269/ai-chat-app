@@ -3,7 +3,7 @@
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { AccountForms } from "@/components/account-forms";
-import type { CatalogModel, Plan } from "@/lib/models";
+import { modelsForPlan, type Plan } from "@/lib/models";
 
 type Me = {
   email: string;
@@ -19,16 +19,15 @@ export default function SettingsPage() {
   const router = useRouter();
   const checkoutFlag = useSearchParams().get("checkout");
   const [me, setMe] = useState<Me | null>(null);
-  const [models, setModels] = useState<CatalogModel[]>([]);
+  const models = me ? modelsForPlan(me.plan) : [];
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
     try {
-      const [meRes, modelsRes] = await Promise.all([fetch("/api/me"), fetch("/api/models")]);
-      if (!meRes.ok || !modelsRes.ok) throw new Error();
+      const meRes = await fetch("/api/me");
+      if (!meRes.ok) throw new Error();
       setMe(await meRes.json());
-      setModels((await modelsRes.json()).models);
     } catch {
       setError("Could not load your settings. Check your connection and reload.");
     }

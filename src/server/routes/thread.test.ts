@@ -174,6 +174,42 @@ describe("threads with a stubbed model", { skip: !process.env.DATABASE_URL }, ()
     assert.equal((await find("q=done")).chats.length, 0);
   });
 
+  it("pages tied timestamps without repeating or skipping messages or threads", async () => {
+    const createdAt = new Date();
+    const rows = Array.from({ length: 55 }, () => ({
+      id: randomUUID(), chatId, createdAt, role: "user" as const,
+      parts: [{ type: "text" as const, text: "example" }],
+    }));
+    await getDb().insert(messages).values(rows);
+    const path = `/chats/${chatId}`;
+    const latest = await (await app.request(`${path}?cursor=`)).json();
+    const olderUrl = `${path}?cursor=${encodeURIComponent(latest.nextCursor)}`;
+    const older = await (await app.request(olderUrl)).json();
+    assert.equal(latest.messages.length, 50);
+    assert.equal(older.messages.length, 5);
+    assert.equal(older.nextCursor, null);
+    const full = await (await app.request(path)).json();
+    assert.deepEqual([...older.messages, ...latest.messages], full.messages);
+    assert.equal((await app.request(`${path}?cursor=invalid`)).status, 400);
+
+    const title = randomUUID();
+    await getDb().insert(chats).values(
+      rows.slice(0, 3).map(() => ({ userId, title, updatedAt: createdAt })),
+    );
+    const search = `/chats?q=${title}&limit=2`;
+    const first = await (await app.request(search)).json();
+    const second = await (await app.request(
+      `${search}&cursor=${encodeURIComponent(first.nextCursor)}`,
+    )).json();
+    assert.equal(first.chats.length, 2);
+    assert.equal(second.chats.length, 1);
+    assert.equal(second.nextCursor, null);
+    const ids = [...first.chats, ...second.chats].map((chat) => chat.id);
+    assert.equal(new Set(ids).size, 3);
+    userId = stranger;
+    assert.equal((await app.request(olderUrl)).status, 404);
+  });
+
   it("exports only the owner's messages", async () => {
     reply = "secret";
     await say(randomUUID(), "hello");

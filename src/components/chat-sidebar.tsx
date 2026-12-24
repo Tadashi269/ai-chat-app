@@ -11,8 +11,6 @@ import type { Plan } from "@/lib/models";
 export type ChatListItem = {
   id: string;
   title: string;
-  model: string;
-  createdAt: string;
   updatedAt: string;
 };
 
@@ -22,8 +20,6 @@ type ChatSidebarProps = {
   /** Closes the phone menu; the page may not change. */
   onClose: () => void;
 };
-
-const PAGE = 50;
 
 /** Splits threads, already newest first, by when they were last used. */
 function byAge(chats: ChatListItem[]) {
@@ -39,44 +35,63 @@ export function ChatSidebar({ email, plan, onClose }: ChatSidebarProps) {
   const router = useRouter();
   const pathname = usePathname();
   const [chats, setChats] = useState<ChatListItem[] | null>(null);
-  const [hasMore, setHasMore] = useState(false);
-  const [limit, setLimit] = useState(PAGE);
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [cursor, setCursor] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [version, setVersion] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [pendingDelete, setPendingDelete] = useState<string | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
 
-  const refresh = () => setVersion((v) => v + 1);
-
   useEffect(() => {
-    let cancelled = false;
-    const params = new URLSearchParams({ q: query, limit: String(limit) });
-    const timer = setTimeout(
-      async () => {
-        const res = await fetch(`/api/chats?${params}`).catch(() => null);
-        if (cancelled) return;
-        if (!res?.ok) {
-          setError("Could not load your threads. Check your connection and reload.");
-          return;
-        }
-        const data = await res.json();
-        if (cancelled) return;
-        setChats(data.chats);
-        setHasMore(data.hasMore);
-      },
-      query ? 200 : 0,
-    );
+    const controller = new AbortController();
+    const params = new URLSearchParams({ q: query });
+    if (cursor) params.set("cursor", cursor);
+    const timer = setTimeout(async () => {
+      try {
+        const res = await fetch(`/api/chats?${params}`, { signal: controller.signal });
+        if (!res.ok) throw new Error();
+        const data: { chats: ChatListItem[]; nextCursor: string | null } = await res.json();
+        if (controller.signal.aborted) return;
+        setChats((current) => {
+          if (!cursor || !current) return data.chats;
+          const seen = new Set(current.map((chat) => chat.id));
+          return [...current, ...data.chats.filter((chat) => !seen.has(chat.id))];
+        });
+        setNextCursor(data.nextCursor);
+      } catch {
+        if (!controller.signal.aborted) setError("Could not load your threads. Check your connection and reload.");
+      } finally {
+        if (!controller.signal.aborted) setLoading(false);
+      }
+    }, query && !cursor ? 200 : 0);
     return () => {
-      cancelled = true;
+      controller.abort();
       clearTimeout(timer);
     };
-  }, [pathname, query, limit, version]);
+  }, [query, cursor, version]);
+
+  function search(value: string) {
+    setLoading(true);
+    setError(null);
+    setCursor(null);
+    setQuery(value);
+    setVersion((v) => v + 1);
+  }
 
   useEffect(() => {
-    window.addEventListener("orbit:chats-changed", refresh);
-    return () => window.removeEventListener("orbit:chats-changed", refresh);
-  }, []);
+    function onChange(event: Event) {
+      const updated = (event as CustomEvent<ChatListItem>).detail;
+      if (loading || query) {
+        search(query);
+        return;
+      }
+      setChats((current) => [updated, ...(current ?? []).filter((chat) => chat.id !== updated.id)]);
+    }
+    window.addEventListener("orbit:chat-updated", onChange);
+    return () => window.removeEventListener("orbit:chat-updated", onChange);
+  }, [loading, query]);
 
   function newThread() {
     onClose();
@@ -97,7 +112,8 @@ export function ChatSidebar({ email, plan, onClose }: ChatSidebarProps) {
       setError("Could not delete that thread. Try again.");
       return;
     }
-    refresh();
+    if (loading || (chats?.length === 1 && nextCursor)) search(query);
+    else setChats((current) => current?.filter((chat) => chat.id !== id) ?? null);
     if (pathname === `/chat/${id}`) router.push("/");
   }
 
@@ -110,8 +126,13 @@ export function ChatSidebar({ email, plan, onClose }: ChatSidebarProps) {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ title }),
     }).catch(() => null);
-    if (!res?.ok) setError("Could not rename that thread. Try again.");
-    refresh();
+    if (!res?.ok) {
+      setError("Could not rename that thread. Try again.");
+      return;
+    }
+    const { chat } = await res.json();
+    if (loading || query) search(query);
+    else setChats((current) => current?.map((row) => row.id === id ? chat : row) ?? null);
   }
 
   async function signOut() {
@@ -144,7 +165,7 @@ export function ChatSidebar({ email, plan, onClose }: ChatSidebarProps) {
             id="thread-search"
             type="search"
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={(e) => search(e.target.value)}
             placeholder="Search titles"
             className="field min-h-10 w-full pl-9 text-[14px] pointer-coarse:min-h-11 pointer-coarse:text-[16px]"
           />
@@ -176,7 +197,7 @@ export function ChatSidebar({ email, plan, onClose }: ChatSidebarProps) {
             </p>
             <button
               type="button"
-              onClick={() => (query ? setQuery("") : newThread())}
+              onClick={() => (query ? search("") : newThread())}
               className="btn btn-plain mt-3"
             >
               {query ? "Clear search" : "Open the first one"}
@@ -281,10 +302,16 @@ export function ChatSidebar({ email, plan, onClose }: ChatSidebarProps) {
             </ul>
             </section>
             ))}
-            {hasMore && (
+            {nextCursor && (
               <button
                 type="button"
-                onClick={() => setLimit((n) => n + PAGE)}
+                disabled={loading}
+                onClick={() => {
+                  setError(null);
+                  setLoading(true);
+                  setCursor(nextCursor);
+                  setVersion((v) => v + 1);
+                }}
                 className="btn-quiet mt-1.5"
               >
                 Show older threads

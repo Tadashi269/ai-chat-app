@@ -160,6 +160,8 @@ Sign-in limits are counted per IP address, read from `X-Forwarded-For`. Vercel s
 | POST | `/api/stripe/portal` | Stripe customer portal |
 | POST | `/api/stripe/webhook` | Stripe events |
 
+Both chat GET endpoints return a `nextCursor`. Pass it URL-encoded as `?cursor=` to load older results, keeping any title search and page size the same. The transcript endpoint returns the latest 50 messages for an empty cursor and the full transcript when the parameter is omitted.
+
 ## Deploy (Vercel)
 
 1. Import the GitHub repo.

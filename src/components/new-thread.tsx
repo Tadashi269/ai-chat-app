@@ -33,6 +33,7 @@ export function NewThread() {
       });
       if (!res.ok) throw new Error();
       const { chat } = await res.json();
+      window.dispatchEvent(new CustomEvent("orbit:chat-updated", { detail: chat }));
       sessionStorage.setItem(firstMessageKey(chat.id), input);
       router.push(`/chat/${chat.id}`);
     } catch {

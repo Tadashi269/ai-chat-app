@@ -69,7 +69,7 @@ chatRoutes.post("/", async (c) => {
 
   const db = getDb();
   const [chat] = await db
-    .select()
+    .select({ title: chats.title, model: chats.model })
     .from(chats)
     .where(and(eq(chats.id, chatId), eq(chats.userId, userId)))
     .limit(1);
@@ -127,7 +127,7 @@ chatRoutes.post("/", async (c) => {
 
   // History always comes from the database; the client only sends the new turn.
   const existing = await db
-    .select()
+    .select({ id: messages.id, role: messages.role, parts: messages.parts })
     .from(messages)
     .where(
       and(
@@ -135,7 +135,7 @@ chatRoutes.post("/", async (c) => {
         resent ? lt(messages.createdAt, resentAt) : undefined,
       ),
     )
-    .orderBy(desc(messages.createdAt))
+    .orderBy(desc(messages.createdAt), desc(messages.id))
     .limit(HISTORY_LIMIT);
   let budget = HISTORY_CHARS;
   const tooLong = existing.findIndex((m) => (budget -= JSON.stringify(m.parts).length) < 0);
@@ -155,18 +155,19 @@ chatRoutes.post("/", async (c) => {
   }
 
   const uiMessages: UIMessage[] = [
-    ...existing.map((m) => ({ id: m.id, role: m.role, parts: m.parts })),
+    ...existing,
     userMessage,
   ];
 
-  await db
+  const [updated] = await db
     .update(chats)
     .set({
       model: modelId,
       updatedAt: new Date(),
       ...(chat.title === "New chat" && { title: userText.trim().slice(0, 60) }),
     })
-    .where(eq(chats.id, chatId));
+    .where(eq(chats.id, chatId))
+    .returning({ id: chats.id, title: chats.title, updatedAt: chats.updatedAt });
 
     let usage: LanguageModelUsage | undefined;
     const result = streamText({
@@ -186,9 +187,10 @@ chatRoutes.post("/", async (c) => {
     });
 
     return createUIMessageStreamResponse({
+      headers: { "X-Chat-Update": encodeURIComponent(JSON.stringify(updated)) },
       stream: toUIMessageStream({
         stream: result.stream,
-        originalMessages: uiMessages,
+        originalMessages: [userMessage],
         generateMessageId: generateId,
         onError: (error) => {
           logError("chat stream", error);

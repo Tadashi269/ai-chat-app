@@ -1,11 +1,10 @@
 import { Hono } from "hono";
-import { eq, desc, and, sql } from "drizzle-orm";
-import { isUuid } from "@/lib/chat-store";
+import { eq, and } from "drizzle-orm";
+import { getChatForUser, isUuid, listChatsForUser, parseCursor, PAGE_SIZE } from "@/lib/chat-store";
 import { getDb } from "@/lib/db";
-import { chats, messages } from "@/lib/db/schema";
+import { chats } from "@/lib/db/schema";
 import type { AppVariables } from "@/server/auth-middleware";
 import { DEFAULT_MODEL, isModelAllowed } from "@/lib/models";
-import type { UIMessage } from "ai";
 
 export const chatsRoutes = new Hono<{ Variables: AppVariables }>();
 
@@ -17,29 +16,10 @@ chatsRoutes.use("/:id", async (c, next) => {
 chatsRoutes.get("/", async (c) => {
   const userId = c.get("userId");
   const q = c.req.query("q")?.replaceAll("\0", "").trim().toLowerCase();
-  // shortcut: "show more" re-reads a longer list (500 max), switch to a cursor if people outgrow it.
-  const limit = Math.min(Math.max(Math.trunc(Number(c.req.query("limit"))) || 50, 1), 500);
-  const db = getDb();
-
-  const rows = await db
-    .select({
-      id: chats.id,
-      title: chats.title,
-      model: chats.model,
-      createdAt: chats.createdAt,
-      updatedAt: chats.updatedAt,
-    })
-    .from(chats)
-    .where(
-      and(
-        eq(chats.userId, userId),
-        q ? sql`position(${q} in lower(${chats.title})) > 0` : undefined,
-      ),
-    )
-    .orderBy(desc(chats.updatedAt))
-    .limit(limit + 1);
-
-  return c.json({ chats: rows.slice(0, limit), hasMore: rows.length > limit });
+  const cursor = parseCursor(c.req.query("cursor"), true);
+  if (cursor === false) return c.json({ error: "Invalid cursor" }, 400);
+  const limit = Math.min(Math.max(Math.trunc(Number(c.req.query("limit"))) || PAGE_SIZE, 1), 500);
+  return c.json(await listChatsForUser(userId, { q, cursor, limit }));
 });
 
 chatsRoutes.post("/", async (c) => {
@@ -94,31 +74,11 @@ chatsRoutes.patch("/:id", async (c) => {
 });
 
 chatsRoutes.get("/:id", async (c) => {
-  const userId = c.get("userId");
-  const id = c.req.param("id");
-  const db = getDb();
-
-  const [chat] = await db
-    .select()
-    .from(chats)
-    .where(and(eq(chats.id, id), eq(chats.userId, userId)))
-    .limit(1);
-
-  if (!chat) return c.json({ error: "Chat not found" }, 404);
-
-  const rows = await db
-    .select()
-    .from(messages)
-    .where(eq(messages.chatId, id))
-    .orderBy(messages.createdAt);
-
-  const uiMessages: UIMessage[] = rows.map((m) => ({
-    id: m.id,
-    role: m.role,
-    parts: m.parts,
-  }));
-
-  return c.json({ chat, messages: uiMessages });
+  const cursor = parseCursor(c.req.query("cursor"));
+  if (cursor === false) return c.json({ error: "Invalid cursor" }, 400);
+  const data = await getChatForUser(c.req.param("id"), c.get("userId"), cursor);
+  if (!data) return c.json({ error: "Chat not found" }, 404);
+  return c.json(data);
 });
 
 chatsRoutes.delete("/:id", async (c) => {
