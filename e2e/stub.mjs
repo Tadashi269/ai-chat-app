@@ -18,6 +18,15 @@ globalThis.fetch = async (input, init) => {
     appendFileSync(process.env.STUB_MAIL, `${init.body}\n`);
     return Response.json({ id: "stub" });
   }
+  if (url.includes("api.tavily.com")) {
+    if (init.body.includes("FAIL_SEARCH")) return Response.json({ detail: "plan limit" }, { status: 432 });
+    return Response.json({
+      results: [
+        { title: "<img src=x onerror=window.pwned=1>Python docs", url: "https://docs.python.org/3/", content: "Lists" },
+        { title: "Bad link", url: "javascript:window.pwned=1", content: "x" },
+      ],
+    });
+  }
   if (!url.includes("openrouter.ai")) return realFetch(input, init);
 
   const body = JSON.parse(init.body);

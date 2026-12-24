@@ -12,6 +12,8 @@ export function Composer({
   onEscape,
   busy,
   note,
+  search,
+  onSearchChange,
 }: {
   ref?: React.Ref<HTMLTextAreaElement>;
   value: string;
@@ -22,6 +24,9 @@ export function Composer({
   onEscape?: () => void;
   busy: boolean;
   note?: string;
+  search: boolean;
+  /** Given when web search is set up. */
+  onSearchChange?: (search: boolean) => void;
 }) {
   return (
     <form
@@ -69,7 +74,20 @@ export function Composer({
           </button>
         )}
       </div>
-      {note && <p className="tabular pt-2 text-center text-[13px] leading-5 text-[var(--muted)]">{note}</p>}
+      <div className={`flex items-center gap-2 pt-1.5 ${onSearchChange ? "justify-between" : "justify-center"}`}>
+        {onSearchChange && (
+          <button
+            type="button"
+            aria-pressed={search}
+            onClick={() => onSearchChange(!search)}
+            className="btn-quiet"
+          >
+            <Icon name="globe" size={16} />
+            Search the web
+          </button>
+        )}
+        {note && <p className="tabular px-2 text-[13px] leading-5 text-[var(--muted)]">{note}</p>}
+      </div>
     </form>
   );
 }

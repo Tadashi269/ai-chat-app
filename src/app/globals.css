@@ -208,6 +208,11 @@ h2 {
   background: var(--border);
 }
 
+.btn-quiet[aria-pressed="true"] {
+  background: var(--mint);
+  color: var(--ink);
+}
+
 @media (pointer: coarse) {
   .btn-quiet {
     min-width: 44px;

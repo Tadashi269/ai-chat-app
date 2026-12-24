@@ -15,6 +15,7 @@ const schema = z
     STRIPE_PRO_PRICE_ID: optional,
     RESEND_API_KEY: optional,
     EMAIL_FROM: optional,
+    TAVILY_API_KEY: optional,
   })
   .superRefine((env, ctx) => {
     // Half-configured is worse than off: checkout without the webhook takes money and never grants Pro.

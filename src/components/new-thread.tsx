@@ -14,10 +14,11 @@ const STARTERS = [
 /** Hands the first message to the thread page, which sends it. */
 export const firstMessageKey = (chatId: string) => `orbit:first:${chatId}`;
 
-export function NewThread() {
+export function NewThread({ canSearch }: { canSearch: boolean }) {
   const router = useRouter();
   const composer = useRef<HTMLTextAreaElement>(null);
   const [input, setInput] = useState("");
+  const [search, setSearch] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -33,7 +34,7 @@ export function NewThread() {
       });
       if (!res.ok) throw new Error();
       const { chat } = await res.json();
-      sessionStorage.setItem(firstMessageKey(chat.id), input);
+      sessionStorage.setItem(firstMessageKey(chat.id), JSON.stringify({ text: input, search }));
       router.push(`/chat/${chat.id}`);
     } catch {
       setError("Could not start the thread. Check your connection and send it again.");
@@ -52,6 +53,8 @@ export function NewThread() {
             onChange={setInput}
             onSubmit={() => void start()}
             busy={busy}
+            search={search}
+            onSearchChange={canSearch ? setSearch : undefined}
           />
         </div>
         {error && (
