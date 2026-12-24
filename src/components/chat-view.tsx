@@ -2,16 +2,19 @@
 
 import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport, type UIMessage } from "ai";
-import { useEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Composer } from "@/components/composer";
 import { Icon } from "@/components/icon";
 import { CopyButton, Markdown } from "@/components/markdown";
 import { firstMessageKey } from "@/components/new-thread";
-import type { CatalogModel } from "@/lib/models";
+import { dailyLimit, modelsForPlan, type Plan } from "@/lib/models";
 
 type ChatViewProps = {
   chatId: string;
   initialMessages: UIMessage[];
+  initialCursor: string | null;
+  initialUsed: number;
+  plan: Plan;
   model: string;
 };
 
@@ -27,6 +30,16 @@ function readError(error: Error): { error: string; code?: string } {
 // The server rebuilds history from the database; send only the new turn.
 const transport = new DefaultChatTransport({
   api: "/api/chat",
+  fetch: async (url, options) => {
+    const response = await fetch(url, options);
+    const chat = response.headers.get("X-Chat-Update");
+    if (response.ok && chat) {
+      window.dispatchEvent(new CustomEvent("orbit:chat-updated", {
+        detail: JSON.parse(decodeURIComponent(chat)),
+      }));
+    }
+    return response;
+  },
   prepareSendMessagesRequest: ({ id, messages, body }) => ({
     body: { ...body, id, message: messages[messages.length - 1] },
   }),
@@ -38,43 +51,135 @@ function messageText(message: UIMessage) {
     .join("");
 }
 
-export function ChatView({ chatId, initialMessages, model }: ChatViewProps) {
+const MessageRow = memo(function MessageRow({
+  message, busy, showCaret, startEdit, onRegenerate,
+}: {
+  message: UIMessage;
+  busy: boolean;
+  showCaret: boolean;
+  startEdit: (message: UIMessage) => void;
+  onRegenerate?: () => void;
+}) {
+  const text = messageText(message);
+  return (
+    <article
+      className={`flex min-w-0 flex-col gap-1.5 ${message.role === "user" ? "items-end" : ""}`}
+    >
+      <h2 className="sr-only">
+        {message.role === "user" ? "You" : "Model"}
+      </h2>
+      {message.role === "user" ? (
+        <p className="bubble text-[16px] leading-7">
+          {text}
+        </p>
+      ) : (
+        <Markdown text={text} />
+      )}
+      {showCaret && <span className="stream-caret" aria-hidden="true" />}
+      {!busy && (
+        <div className={`flex ${message.role === "user" ? "" : "-ml-2"}`}>
+          <CopyButton getText={() => text} label="Copy message" />
+          {message.role === "user" ? (
+            <button type="button" onClick={() => startEdit(message)} className="btn-quiet">
+              <Icon name="edit" size={16} />
+              Edit
+            </button>
+          ) : (
+            onRegenerate && (
+              <button
+                type="button"
+                onClick={onRegenerate}
+                className="btn-quiet"
+              >
+                <Icon name="retry" size={16} />
+                Regenerate
+              </button>
+            )
+          )}
+        </div>
+      )}
+    </article>
+  );
+});
+
+export function ChatView({
+  chatId, initialMessages, initialCursor, initialUsed, model, plan,
+}: ChatViewProps) {
   const [input, setInput] = useState("");
   const [selectedModel, setSelectedModel] = useState(model);
-  const [catalog, setCatalog] = useState<CatalogModel[]>([]);
-  const [usage, setUsage] = useState<{ used: number; limit: number } | null>(null);
+  const [currentPlan, setCurrentPlan] = useState(plan);
+  const catalog = useMemo(() => modelsForPlan(currentPlan), [currentPlan]);
+  const [used, setUsed] = useState(initialUsed);
+  const [cursor, setCursor] = useState(initialCursor);
+  const [loadingHistory, setLoadingHistory] = useState(false);
+  const [historyError, setHistoryError] = useState(false);
+  const prependOffset = useRef<number | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const composer = useRef<HTMLTextAreaElement>(null);
   // Off while the reader has scrolled up, so new words do not pull them down.
   const pinned = useRef(true);
 
-  const { messages, sendMessage, regenerate, status, stop, error } = useChat({
+  const { messages, setMessages, sendMessage, regenerate, status, stop, error } = useChat({
     id: chatId,
     messages: initialMessages,
+    throttle: 32,
     transport,
   });
 
   const busy = status === "submitted" || status === "streaming";
 
-  // Runs on load and after every reply, so the count and titles stay current.
+  // A failed or stopped reply can be refunded. Refresh usage after the stream settles.
+  const wasBusy = useRef(false);
   useEffect(() => {
-    if (busy) return;
-    window.dispatchEvent(new Event("orbit:chats-changed"));
+    if (busy) {
+      wasBusy.current = true;
+      return;
+    }
+    if (!wasBusy.current) return;
+    wasBusy.current = false;
+    const controller = new AbortController();
     void (async () => {
-      const res = await fetch("/api/models").catch(() => null);
+      const res = await fetch("/api/models", { signal: controller.signal }).catch(() => null);
       if (!res?.ok) return;
-      const data = await res.json();
-      setCatalog(data.models);
-      setUsage(data.usage);
+      const data = await res.json().catch(() => null);
+      if (data && !controller.signal.aborted) {
+        setCurrentPlan(data.plan);
+        setUsed(data.usage.used);
+      }
     })();
+    return () => controller.abort();
   }, [busy]);
 
-  useEffect(() => {
+  async function loadOlder() {
+    if (!cursor || loadingHistory) return;
+    setLoadingHistory(true);
+    setHistoryError(false);
+    try {
+      const res = await fetch(`/api/chats/${chatId}?cursor=${encodeURIComponent(cursor)}`);
+      if (!res.ok) throw new Error();
+      const data: { messages: UIMessage[]; nextCursor: string | null } = await res.json();
+      const node = scroller.current;
+      if (node) prependOffset.current = node.scrollHeight - node.scrollTop;
+      setMessages((current) => [...data.messages, ...current]);
+      setCursor(data.nextCursor);
+    } catch {
+      setHistoryError(true);
+    } finally {
+      setLoadingHistory(false);
+    }
+  }
+
+  useLayoutEffect(() => {
     const node = scroller.current;
-    if (!node || !pinned.current) return;
-    node.scrollTop = node.scrollHeight;
-  }, [messages, status]);
+    if (!node) return;
+    if (prependOffset.current !== null) {
+      node.scrollTop = node.scrollHeight - prependOffset.current;
+      prependOffset.current = null;
+    } else if (pinned.current) {
+      node.scrollTop = node.scrollHeight;
+    }
+  }, [messages, status, cursor]);
 
   const last = messages[messages.length - 1];
   const answered = last?.role === "assistant" && messageText(last).trim() !== "";
@@ -104,11 +209,15 @@ export function ChatView({ chatId, initialMessages, model }: ChatViewProps) {
     setEditing(null);
   }
 
-  function startEdit(message: UIMessage) {
+  const startEdit = useCallback((message: UIMessage) => {
     setEditing(message.id);
     setInput(messageText(message));
     composer.current?.focus();
-  }
+  }, []);
+
+  const retry = useCallback(() => {
+    void regenerate({ body: { model: selectedModel } });
+  }, [regenerate, selectedModel]);
 
   function cancelEdit() {
     setEditing(null);
@@ -117,11 +226,15 @@ export function ChatView({ chatId, initialMessages, model }: ChatViewProps) {
 
   async function onModelChange(next: string) {
     setSelectedModel(next);
-    await fetch(`/api/chats/${chatId}`, {
+    const res = await fetch(`/api/chats/${chatId}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ model: next }),
     });
+    if (res.ok) {
+      const { chat } = await res.json();
+      window.dispatchEvent(new CustomEvent("orbit:chat-updated", { detail: chat }));
+    }
   }
 
   return (
@@ -157,49 +270,21 @@ export function ChatView({ chatId, initialMessages, model }: ChatViewProps) {
         )}
 
         <div className="mx-auto flex max-w-[44rem] flex-col gap-8">
-          {messages.map((message, index) => {
-            const isLast = index === messages.length - 1;
-            return (
-              <article
-                key={message.id}
-                className={`flex min-w-0 flex-col gap-1.5 ${message.role === "user" ? "items-end" : ""}`}
-              >
-                <h2 className="sr-only">
-                  {message.role === "user" ? "You" : "Model"}
-                </h2>
-                {message.role === "user" ? (
-                  <p className="bubble text-[16px] leading-7">
-                    {messageText(message)}
-                  </p>
-                ) : (
-                  <Markdown text={messageText(message)} />
-                )}
-                {isLast && showCaret && <span className="stream-caret" aria-hidden="true" />}
-                {!busy && (
-                  <div className={`flex ${message.role === "user" ? "" : "-ml-2"}`}>
-                    <CopyButton getText={() => messageText(message)} label="Copy message" />
-                    {message.role === "user" ? (
-                      <button type="button" onClick={() => startEdit(message)} className="btn-quiet">
-                        <Icon name="edit" size={16} />
-                        Edit
-                      </button>
-                    ) : (
-                      isLast && (
-                        <button
-                          type="button"
-                          onClick={() => void regenerate(options)}
-                          className="btn-quiet"
-                        >
-                          <Icon name="retry" size={16} />
-                          Regenerate
-                        </button>
-                      )
-                    )}
-                  </div>
-                )}
-              </article>
-            );
-          })}
+          {cursor && (
+            <button type="button" className="btn-quiet self-center" disabled={loadingHistory} onClick={loadOlder}>
+              {historyError ? "Retry loading older messages" : loadingHistory ? "Loading…" : "Older messages"}
+            </button>
+          )}
+          {messages.map((message) => (
+            <MessageRow
+              key={message.id}
+              message={message}
+              busy={busy}
+              showCaret={message === last && showCaret}
+              startEdit={startEdit}
+              onRegenerate={message === last ? retry : undefined}
+            />
+          ))}
 
           {waitingForFirstToken && (
             <p role="status" className="text-[15px] text-[var(--muted)]">
@@ -217,7 +302,7 @@ export function ChatView({ chatId, initialMessages, model }: ChatViewProps) {
               {failure.code !== "quota" && !answered && (
                 <button
                   type="button"
-                  onClick={() => void regenerate(options)}
+                  onClick={retry}
                   className="min-h-8 font-medium underline"
                 >
                   Try again
@@ -247,7 +332,7 @@ export function ChatView({ chatId, initialMessages, model }: ChatViewProps) {
           onStop={busy ? () => void stop() : undefined}
           onEscape={() => editing && cancelEdit()}
           busy={busy}
-          note={usage ? `${usage.used} of ${usage.limit} today` : "\u00a0"}
+          note={`${used} of ${dailyLimit(currentPlan)} today`}
         />
       </div>
     </div>

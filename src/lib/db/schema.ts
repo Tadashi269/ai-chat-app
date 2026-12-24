@@ -91,7 +91,9 @@ export const chats = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
   },
-  (table) => [index("chats_user_id_idx").on(table.userId)],
+  (table) => [
+    index("chats_user_updated_id_idx").on(table.userId, table.updatedAt, table.id),
+  ],
 );
 
 export const messages = pgTable(
@@ -108,7 +110,9 @@ export const messages = pgTable(
     outputTokens: integer("output_tokens"),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   },
-  (table) => [index("messages_chat_id_idx").on(table.chatId)],
+  (table) => [
+    index("messages_chat_created_id_idx").on(table.chatId, table.createdAt, table.id),
+  ],
 );
 
 export const usageDaily = pgTable(
